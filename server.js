@@ -22,14 +22,23 @@ if (process.env.FIREBASE_SERVICE_ACCOUNT) {
     try {
         let saData = process.env.FIREBASE_SERVICE_ACCOUNT.trim();
         
-        // 1. Check if it's Base64 encoded (starts without { and doesn't look like JSON)
-        if (!saData.startsWith('{')) {
-            saData = Buffer.from(saData, 'base64').toString('utf8');
+        // Remove accidental wrapping quotes if present
+        if (saData.startsWith('"') && saData.endsWith('"')) {
+            saData = saData.substring(1, saData.length - 1).trim();
         }
-        
-        // 2. Fix potential newline escaping issues common in Environment Variables
-        // Specifically, replacing literal '\\n' with actual newlines in the private_key
-        const serviceAccount = JSON.parse(saData);
+
+        let serviceAccount;
+        try {
+            // Try to parse directly first (in case it is raw JSON)
+            serviceAccount = JSON.parse(saData);
+        } catch (e) {
+            // If direct parse fails, it's likely Base64. Decode it.
+            console.log("Environment variable is not raw JSON, attempting Base64 decode...");
+            const decoded = Buffer.from(saData, 'base64').toString('utf8');
+            serviceAccount = JSON.parse(decoded);
+        }
+
+        // Final cleanup for private keys found in environment variables
         if (serviceAccount.private_key) {
             serviceAccount.private_key = serviceAccount.private_key.replace(/\\n/g, '\n');
         }
@@ -37,9 +46,10 @@ if (process.env.FIREBASE_SERVICE_ACCOUNT) {
         admin.initializeApp({
             credential: admin.credential.cert(serviceAccount)
         });
-        console.log("Firebase Admin Initialized with Environment Variable.");
+        console.log("Firebase Admin Initialized successfully.");
     } catch (err) {
-        console.error("Error parsing FIREBASE_SERVICE_ACCOUNT env (Check Base64 or JSON format):", err);
+        console.error("CRITICAL: Failed to parse FIREBASE_SERVICE_ACCOUNT. Please ensure you have pasted the Base64 string correctly in Render.");
+        console.error("Error Detail:", err.message);
     }
 } else if (fs.existsSync(serviceAccountPath)) {
     const serviceAccount = require(serviceAccountPath);
