@@ -7,7 +7,7 @@ let childName = localStorage.getItem('childName') || "Child";
 let parentName = "";
 let deviceBattery = 78;
 let isDevicePaired = localStorage.getItem('pairedDevice') ? true : false;
-let currentDeviceId = localStorage.getItem('pairedDevice');
+let currentDeviceId = localStorage.getItem('pairedDevice') || "";
 let locationUnsubscribe = null;
 
 // THEME LOGIC
@@ -112,6 +112,10 @@ function checkConnectionState() {
 function updateUINames() {
     const childNameDisplay = document.getElementById('childNameDisplay');
     if (childNameDisplay) childNameDisplay.innerText = isDevicePaired ? childName : "None Linked";
+    
+    const devHWID = document.getElementById('devHWID');
+    if (devHWID && currentDeviceId) devHWID.innerText = currentDeviceId;
+
     if (marker && isDevicePaired) {
         marker.bindPopup(`<b>${childName}</b> is here.`).openPopup();
     }
@@ -239,8 +243,28 @@ function updateUIMarker(data) {
     const diff = (now - ts.getTime()) / 1000; // seconds
     const statusEl = document.getElementById('hud-status');
     const devStatusEl = document.getElementById('devStatus');
+    
+    // Sync cloud settings back to local UI if they changed
+    if (data.childName && data.childName !== childName) {
+        childName = data.childName;
+        localStorage.setItem('childName', childName);
+        updateUINames();
+        const cInput = document.getElementById('childNameInput');
+        if (cInput) cInput.value = childName;
+    }
+    
+    if (data.parentName) {
+        const pInput = document.getElementById('parentNameInput');
+        if (pInput) pInput.value = data.parentName;
+    }
+    
+    if (data.label) {
+        const lInput = document.getElementById('devLabelInput');
+        if (lInput) lInput.value = data.label;
+    }
+
     if (statusEl) {
-        if (diff > 30) {
+        if (diff > 45) { // Increased threshold to 45s for stability
             statusEl.innerText = "Delayed";
             statusEl.style.color = "var(--warning)";
         } else {
@@ -249,8 +273,8 @@ function updateUIMarker(data) {
         }
     }
     if (devStatusEl) {
-        devStatusEl.innerText = diff > 30 ? "Offline/Delayed" : "Online";
-        devStatusEl.style.color = diff > 30 ? "var(--warning)" : "var(--success)";
+        devStatusEl.innerText = diff > 45 ? "Offline/Delayed" : "Online";
+        devStatusEl.style.color = diff > 45 ? "var(--warning)" : "var(--success)";
     }
 
     // Update Battery
@@ -425,23 +449,34 @@ if (updateDevBtn) {
         }
         
         const deviceRef = doc(db, "devices", currentDeviceId);
-        const name = document.getElementById('childNameInput').value;
-        const parentName = document.getElementById('parentNameInput').value;
-        const label = document.getElementById('devLabelInput').value;
+        const name = document.getElementById('childNameInput').value.trim();
+        const parentNameValue = document.getElementById('parentNameInput').value.trim();
+        const label = document.getElementById('devLabelInput').value.trim();
         
+        updateDevBtn.disabled = true;
+        updateDevBtn.innerHTML = 'Saving... <i class="fas fa-spinner fa-spin"></i>';
+
         try {
             await updateDoc(deviceRef, {
                 childName: name,
-                parentName: parentName,
+                parentName: parentNameValue,
                 label: label,
                 lastSettingsUpdate: new Date()
             });
+
+            // Update local state
+            childName = name;
+            parentName = parentNameValue;
+            localStorage.setItem('childName', name);
+            updateUINames();
+
             showNotification("Success", "Settings saved to cloud.");
-            // Update local UI
-            document.getElementById('user-name-display').innerText = parentName || "Parent";
         } catch (error) {
             console.error("Update failed:", error);
             showNotification("Error", "Failed to save settings.", "error");
+        } finally {
+            updateDevBtn.disabled = false;
+            updateDevBtn.innerHTML = '<span>Update Device Info</span>';
         }
     });
 }
