@@ -20,13 +20,26 @@ const fs = require('fs');
 
 if (process.env.FIREBASE_SERVICE_ACCOUNT) {
     try {
-        const serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT);
+        let saData = process.env.FIREBASE_SERVICE_ACCOUNT.trim();
+        
+        // 1. Check if it's Base64 encoded (starts without { and doesn't look like JSON)
+        if (!saData.startsWith('{')) {
+            saData = Buffer.from(saData, 'base64').toString('utf8');
+        }
+        
+        // 2. Fix potential newline escaping issues common in Environment Variables
+        // Specifically, replacing literal '\\n' with actual newlines in the private_key
+        const serviceAccount = JSON.parse(saData);
+        if (serviceAccount.private_key) {
+            serviceAccount.private_key = serviceAccount.private_key.replace(/\\n/g, '\n');
+        }
+
         admin.initializeApp({
             credential: admin.credential.cert(serviceAccount)
         });
         console.log("Firebase Admin Initialized with Environment Variable.");
     } catch (err) {
-        console.error("Error parsing FIREBASE_SERVICE_ACCOUNT env:", err);
+        console.error("Error parsing FIREBASE_SERVICE_ACCOUNT env (Check Base64 or JSON format):", err);
     }
 } else if (fs.existsSync(serviceAccountPath)) {
     const serviceAccount = require(serviceAccountPath);
