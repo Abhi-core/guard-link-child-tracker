@@ -26,7 +26,7 @@ SoftwareSerial sim800(SIM_RX, SIM_TX);
 TinyGPSPlus gps;
 
 unsigned long lastSendTime = 0;
-const unsigned long sendInterval = 15000; // Send every 15 seconds
+const unsigned long sendInterval = 5000; // Send every 5 seconds
 
 void setup() {
   Serial.begin(9600);

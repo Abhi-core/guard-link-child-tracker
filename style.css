@@ -496,10 +496,6 @@ nav a:hover::after {
     z-index: 2000;
 }
 
-.success-toast.show {
-    transform: translateY(0);
-    opacity: 1;
-}
 .content-grid {
     display: grid;
     grid-template-columns: 2fr 1fr;
@@ -518,6 +514,67 @@ nav a:hover::after {
     height: 100%;
     width: 100%;
     border-radius: 16px;
+}
+.tracking-hud {
+    position: absolute;
+    top: 2rem;
+    right: 2rem;
+    width: 320px;
+    z-index: 1000;
+    padding: 2rem;
+    transition: all 0.4s cubic-bezier(0.18, 0.89, 0.32, 1.28);
+}
+
+.tracking-hud.collapsed {
+    transform: translateX(calc(100% - 40px));
+    opacity: 0.8;
+}
+
+.hud-toggle {
+    position: absolute;
+    left: -15px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 30px;
+    height: 30px;
+    background: var(--primary);
+    color: white;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    box-shadow: var(--shadow);
+    z-index: 1001;
+    transition: transform 0.3s ease;
+}
+
+.tracking-hud.collapsed .hud-toggle {
+    transform: translateY(-50%) rotate(180deg);
+}
+
+@media (max-width: 768px) {
+    .tracking-hud {
+        top: auto;
+        bottom: 2rem;
+        right: 1rem;
+        left: 1rem;
+        width: calc(100% - 2rem);
+    }
+    
+    .tracking-hud.collapsed {
+        transform: translateY(calc(100% - 60px));
+    }
+    
+    .hud-toggle {
+        left: 50%;
+        top: -15px;
+        transform: translateX(-50%) rotate(90deg);
+    }
+    
+    .tracking-hud.collapsed .hud-toggle {
+        transform: translateX(-50%) rotate(-90deg);
+    }
 }
 
 .alerts-panel {

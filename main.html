@@ -378,7 +378,10 @@
             <!-- FULL-SCREEN LIVE TRACKING VIEW -->
             <div id="live-tracking-view">
                 <div id="live-map"></div>
-                <div class="tracking-hud glass-panel">
+                <div class="tracking-hud glass-panel" id="trackingHud">
+                    <div class="hud-toggle" id="hudToggle">
+                        <i class="fas fa-chevron-right"></i>
+                    </div>
                     <div
                         style="display: flex; align-items: center; gap: 10px; margin-bottom: 1.5rem; color: var(--primary);">
                         <i class="fas fa-satellite-dish fa-spin"></i>
@@ -389,14 +392,16 @@
                         <span class="hud-value" id="hud-speed">0.0 km/h</span>
                     </div>
                     <div class="hud-stat">
-                        <span class="hud-label">Accuracy</span>
-                        <span class="hud-value">± 2.5m</span>
+                        <span class="hud-label">Status</span>
+                        <span class="hud-value" style="color: var(--success);" id="hud-status">Active</span>
                     </div>
-                    <div class="hud-stat">
-                        <span class="hud-label">Active Time</span>
-                        <span class="hud-value">04:12:05</span>
+                    <div class="hud-stat" style="margin-top: 1rem;">
+                        <label class="checkbox-group">
+                            <input type="checkbox" id="followChild" checked>
+                            <span style="font-size: 0.9rem; font-weight: 600;">Auto-Follow Child</span>
+                        </label>
                     </div>
-                    <button class="cta-button" style="width: 100%; margin-top: 1rem; font-size: 0.9rem;"
+                    <button class="cta-button" style="width: 100%; margin-top: 1.5rem; font-size: 0.9rem;"
                         id="clearPathBtn">
                         Clear Path History
                     </button>

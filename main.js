@@ -221,9 +221,6 @@ function stopTracking() {
     }
 }
 
-let lastPos = defaultPos;
-let lastTime = Date.now();
-
 function updateUIMarker(data) {
     const { lat, lng, lastUpdate, battery, weather } = data;
     const newPos = [lat, lng];
@@ -233,8 +230,27 @@ function updateUIMarker(data) {
     if (document.getElementById('lng-val')) document.getElementById('lng-val').innerText = lng.toFixed(4);
     
     const ts = lastUpdate?.toDate ? lastUpdate.toDate() : new Date(lastUpdate);
+    const lastUpdateStr = ts.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
     if (document.getElementById('last-update')) {
-        document.getElementById('last-update').innerText = ts.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        document.getElementById('last-update').innerText = lastUpdateStr;
+    }
+
+    // Status Check (Live vs Delayed)
+    const diff = (now - ts.getTime()) / 1000; // seconds
+    const statusEl = document.getElementById('hud-status');
+    const devStatusEl = document.getElementById('devStatus');
+    if (statusEl) {
+        if (diff > 30) {
+            statusEl.innerText = "Delayed";
+            statusEl.style.color = "var(--warning)";
+        } else {
+            statusEl.innerText = "Active";
+            statusEl.style.color = "var(--success)";
+        }
+    }
+    if (devStatusEl) {
+        devStatusEl.innerText = diff > 30 ? "Offline/Delayed" : "Online";
+        devStatusEl.style.color = diff > 30 ? "var(--warning)" : "var(--success)";
     }
 
     // Update Battery
@@ -257,7 +273,7 @@ function updateUIMarker(data) {
         if (document.getElementById('weather-loc-display')) document.getElementById('weather-loc-display').innerText = "Live Location";
     }
 
-    // Smooth transition logic
+    // Smooth transition
     marker.setLatLng(newPos);
     liveMarker.setLatLng(newPos);
     
@@ -271,8 +287,12 @@ function updateUIMarker(data) {
     const speed = (dist / 1000) / ((now - lastTime) / 1000 / 3600 || 1);
     if (document.getElementById('hud-speed')) document.getElementById('hud-speed').innerText = `${speed.toFixed(1)} km/h`;
 
-    if (document.getElementById('dashboard-view').classList.contains('active')) map.panTo(newPos);
-    else if (document.getElementById('live-tracking-view').classList.contains('active')) liveMap.panTo(newPos);
+    // Auto-Follow Logic
+    const followChild = document.getElementById('followChild');
+    if (followChild && followChild.checked) {
+        if (document.getElementById('live-tracking-view').classList.contains('active')) liveMap.panTo(newPos);
+        if (document.getElementById('dashboard-view').classList.contains('active')) map.panTo(newPos);
+    }
     
     lastPos = newPos; lastTime = now;
 }
@@ -368,6 +388,62 @@ function showNotification(title, message, type = "success") {
         alertDiv.classList.add('fade-out');
         setTimeout(() => alertDiv.remove(), 500);
     }, 5000);
+}
+
+// HUD TOGGLE
+const hudToggle = document.getElementById('hudToggle');
+const trackingHud = document.getElementById('trackingHud');
+if (hudToggle && trackingHud) {
+    hudToggle.addEventListener('click', () => {
+        trackingHud.classList.toggle('collapsed');
+        const icon = hudToggle.querySelector('i');
+        if (trackingHud.classList.contains('collapsed')) {
+            icon.className = 'fas fa-chevron-left';
+        } else {
+            icon.className = 'fas fa-chevron-right';
+        }
+    });
+}
+
+// CLEAR PATH
+const clearPathBtn = document.getElementById('clearPathBtn');
+if (clearPathBtn) {
+    clearPathBtn.addEventListener('click', () => {
+        pathCoordinates = [];
+        polyline.setLatLngs([]);
+        showNotification("Success", "Path history cleared.");
+    });
+}
+
+// UPDATE DEVICE INFO
+const updateDevBtn = document.getElementById('updateDevBtn');
+if (updateDevBtn) {
+    updateDevBtn.addEventListener('click', async () => {
+        if (!currentDeviceId) {
+            showNotification("Error", "No device linked to update.", "error");
+            return;
+        }
+        
+        const deviceRef = doc(db, "devices", currentDeviceId);
+        const name = document.getElementById('childNameInput').value;
+        const parentName = document.getElementById('parentNameInput').value;
+        const label = document.getElementById('devLabelInput').value;
+        
+        try {
+            await updateDoc(deviceRef, {
+                childName: name,
+                parentName: parentName,
+                label: label,
+                lastSettingsUpdate: new Date()
+            });
+            showNotification("Success", "Settings saved to cloud.");
+            // Update local UI
+            document.getElementById('user-name-display').innerText = parentName || "Parent";
+        } catch (error) {
+            console.error("Update failed:", error);
+            showNotification("Error", "Failed to save settings.", "error");
+        }
+    });
 }
 
 window.addEventListener('load', () => {
