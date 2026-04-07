@@ -46,9 +46,38 @@ app.use(bodyParser.json());
 app.use(bodyParser.urlencoded({ extended: true }));
 app.use(express.static(path.join(__dirname, './')));
 
+const https = require('https');
+
+// Helper to fetch weather from Open-Meteo (Open Source)
+async function fetchWeather(lat, lng) {
+    return new Promise((resolve) => {
+        const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=temperature_2m,relative_humidity_2m,wind_speed_10m&timezone=auto`;
+        https.get(url, (res) => {
+            let data = '';
+            res.on('data', (chunk) => data += chunk);
+            res.on('end', () => {
+                try {
+                    const json = JSON.parse(data);
+                    resolve({
+                        temp: json.current.temperature_2m,
+                        humidity: json.current.relative_humidity_2m,
+                        wind: json.current.wind_speed_10m
+                    });
+                } catch (e) {
+                    console.error("Weather Parse Error:", e);
+                    resolve(null);
+                }
+            });
+        }).on('error', (err) => {
+            console.error("Weather API Error:", err);
+            resolve(null);
+        });
+    });
+}
+
 // Endpoint for Arduino/SIM800L to update location
 app.get('/api/update', async (req, res) => {
-    const { lat, lng, id } = req.query;
+    const { lat, lng, id, bat } = req.query;
     
     if (!lat || !lng || !id) {
         return res.status(400).send('Missing lat/lng/id');
@@ -56,25 +85,34 @@ app.get('/api/update', async (req, res) => {
 
     const latitude = parseFloat(lat);
     const longitude = parseFloat(lng);
+    const battery = parseInt(bat) || 0;
     const timestamp = new Date();
 
-    console.log(`Update from Device ${id}: ${lat}, ${lng}`);
+    console.log(`Update from Device ${id}: ${lat}, ${lng}, Battery: ${battery}%`);
+
+    let weatherData = await fetchWeather(latitude, longitude);
 
     if (db) {
         try {
-            // 1. Update the current state in 'devices' collection
             const deviceRef = db.collection('devices').doc(id);
-            await deviceRef.set({
+            const updateObj = {
                 lat: latitude,
                 lng: longitude,
+                battery: battery,
                 lastUpdate: timestamp,
                 status: 'online'
-            }, { merge: true });
+            };
 
-            // 2. Add to history sub-collection
+            if (weatherData) {
+                updateObj.weather = weatherData;
+            }
+
+            await deviceRef.set(updateObj, { merge: true });
+
             await deviceRef.collection('history').add({
                 lat: latitude,
                 lng: longitude,
+                battery: battery,
                 timestamp: timestamp
             });
 

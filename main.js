@@ -206,10 +206,10 @@ function startTrackingFirestore() {
     if (!currentDeviceId) return;
 
     const deviceRef = doc(db, "devices", currentDeviceId);
-    locationUnsubscribe = onSnapshot(deviceRef, (doc) => {
-        if (doc.exists()) {
-            const data = doc.data();
-            updateUIMarker(data.lat, data.lng, data.lastUpdate);
+    locationUnsubscribe = onSnapshot(deviceRef, (snapshot) => {
+        if (snapshot.exists()) {
+            const data = snapshot.data();
+            updateUIMarker(data);
         }
     });
 }
@@ -224,17 +224,40 @@ function stopTracking() {
 let lastPos = defaultPos;
 let lastTime = Date.now();
 
-function updateUIMarker(lat, lng, timestamp) {
+function updateUIMarker(data) {
+    const { lat, lng, lastUpdate, battery, weather } = data;
     const newPos = [lat, lng];
     const now = Date.now();
     
-    document.getElementById('lat-val').innerText = lat.toFixed(4);
-    document.getElementById('lng-val').innerText = lng.toFixed(4);
+    if (document.getElementById('lat-val')) document.getElementById('lat-val').innerText = lat.toFixed(4);
+    if (document.getElementById('lng-val')) document.getElementById('lng-val').innerText = lng.toFixed(4);
     
-    const ts = timestamp?.toDate ? timestamp.toDate() : new Date(timestamp);
-    document.getElementById('last-update').innerText = ts.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const ts = lastUpdate?.toDate ? lastUpdate.toDate() : new Date(lastUpdate);
+    if (document.getElementById('last-update')) {
+        document.getElementById('last-update').innerText = ts.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    }
 
-    // Smooth transition logic (simplified)
+    // Update Battery
+    if (battery !== undefined) {
+        const batVal = document.getElementById('batteryVal');
+        const batIcon = document.getElementById('batteryIcon');
+        if (batVal) batVal.innerText = `${battery}%`;
+        if (batIcon) {
+            if (battery > 70) batIcon.style.color = "var(--success)";
+            else if (battery > 20) batIcon.style.color = "var(--warning)";
+            else batIcon.style.color = "var(--danger)";
+        }
+    }
+
+    // Update Weather
+    if (weather) {
+        if (document.getElementById('weather-temp-display')) document.getElementById('weather-temp-display').innerText = `${weather.temp} °C`;
+        if (document.getElementById('weather-humidity')) document.getElementById('weather-humidity').innerText = `${weather.humidity}%`;
+        if (document.getElementById('weather-wind')) document.getElementById('weather-wind').innerText = `${weather.wind} Km/h`;
+        if (document.getElementById('weather-loc-display')) document.getElementById('weather-loc-display').innerText = "Live Location";
+    }
+
+    // Smooth transition logic
     marker.setLatLng(newPos);
     liveMarker.setLatLng(newPos);
     
@@ -246,7 +269,7 @@ function updateUIMarker(lat, lng, timestamp) {
 
     const dist = marker.getLatLng().distanceTo(L.latLng(lastPos));
     const speed = (dist / 1000) / ((now - lastTime) / 1000 / 3600 || 1);
-    document.getElementById('hud-speed').innerText = `${speed.toFixed(1)} km/h`;
+    if (document.getElementById('hud-speed')) document.getElementById('hud-speed').innerText = `${speed.toFixed(1)} km/h`;
 
     if (document.getElementById('dashboard-view').classList.contains('active')) map.panTo(newPos);
     else if (document.getElementById('live-tracking-view').classList.contains('active')) liveMap.panTo(newPos);
