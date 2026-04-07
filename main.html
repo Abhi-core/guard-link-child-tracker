@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard | GuardLink Child Tracker</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+    <!-- PRELOADER -->
+    <div class="preloader-overlay" id="preloader">
+        <div class="loader-container">
+            <svg viewBox="0 0 800 500" xmlns="http://www.w3.org/2000/svg">
+                <defs>
+                    <linearGradient id="chipGradient" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stop-color="#2d2d2d"></stop>
+                        <stop offset="100%" stop-color="#0f0f0f"></stop>
+                    </linearGradient>
+                    <linearGradient id="textGradient" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stop-color="#eeeeee"></stop>
+                        <stop offset="100%" stop-color="#888888"></stop>
+                    </linearGradient>
+                    <linearGradient id="pinGradient" x1="1" y1="0" x2="0" y2="0">
+                        <stop offset="0%" stop-color="#bbbbbb"></stop>
+                        <stop offset="50%" stop-color="#888888"></stop>
+                        <stop offset="100%" stop-color="#555555"></stop>
+                    </linearGradient>
+                </defs>
+                <g id="traces">
+                    <path d="M100 100 H200 V210 H326" class="trace-bg"></path>
+                    <path d="M100 100 H200 V210 H326" class="trace-flow purple"></path>
+                    <path d="M80 180 H180 V230 H326" class="trace-bg"></path>
+                    <path d="M80 180 H180 V230 H326" class="trace-flow blue"></path>
+                    <path d="M60 260 H150 V250 H326" class="trace-bg"></path>
+                    <path d="M60 260 H150 V250 H326" class="trace-flow yellow"></path>
+                    <path d="M100 350 H200 V270 H326" class="trace-bg"></path>
+                    <path d="M100 350 H200 V270 H326" class="trace-flow green"></path>
+                    <path d="M700 90 H560 V210 H474" class="trace-bg"></path>
+                    <path d="M700 90 H560 V210 H474" class="trace-flow blue"></path>
+                    <path d="M740 160 H580 V230 H474" class="trace-bg"></path>
+                    <path d="M740 160 H580 V230 H474" class="trace-flow green"></path>
+                    <path d="M720 250 H590 V250 H474" class="trace-bg"></path>
+                    <path d="M720 250 H590 V250 H474" class="trace-flow red"></path>
+                    <path d="M680 340 H570 V270 H474" class="trace-bg"></path>
+                    <path d="M680 340 H570 V270 H474" class="trace-flow yellow"></path>
+                </g>
+                <rect x="330" y="190" width="140" height="100" rx="20" ry="20" fill="url(#chipGradient)" stroke="#222"
+                    stroke-width="3"></rect>
+                <g>
+                    <rect x="322" y="205" width="8" height="10" fill="url(#pinGradient)" rx="2"></rect>
+                    <rect x="322" y="225" width="8" height="10" fill="url(#pinGradient)" rx="2"></rect>
+                    <rect x="322" y="245" width="8" height="10" fill="url(#pinGradient)" rx="2"></rect>
+                    <rect x="322" y="265" width="8" height="10" fill="url(#pinGradient)" rx="2"></rect>
+                </g>
+                <g>
+                    <rect x="470" y="205" width="8" height="10" fill="url(#pinGradient)" rx="2"></rect>
+                    <rect x="470" y="225" width="8" height="10" fill="url(#pinGradient)" rx="2"></rect>
+                    <rect x="470" y="245" width="8" height="10" fill="url(#pinGradient)" rx="2"></rect>
+                    <rect x="470" y="265" width="8" height="10" fill="url(#pinGradient)" rx="2"></rect>
+                </g>
+                <text x="400" y="240" font-family="Arial, sans-serif" font-size="22" fill="url(#textGradient)"
+                    text-anchor="middle" alignment-baseline="middle">loading System...</text>
+            </svg>
+        </div>
+    </div>
+
+    <!-- NOTIFICATION CONTAINER -->
+    <div id="notification-container" class="notification-container"></div>
+
+    <div class="dashboard-container">
+        <aside class="sidebar">
+            <h2 style="font-weight: 800; font-size: 1.5rem;"><i class="fas fa-shield-child"></i> GuardLink</h2>
+            <ul>
+                <li class="nav-item active" data-view="dashboard-view">
+                    <i class="fas fa-th-large"></i> <span>Dashboard</span>
+                </li>
+                <li class="nav-item" data-view="live-tracking-view">
+                    <i class="fas fa-map-marked-alt"></i> <span>Live Tracking</span>
+                </li>
+                <li class="nav-item" data-view="history-view">
+                    <i class="fas fa-history"></i> <span>Location History</span>
+                </li>
+                <li class="nav-item" data-view="settings-view">
+                    <i class="fas fa-cog"></i> <span>Settings</span>
+                </li>
+                <li id="logoutBtn"
+                    style="margin-top: auto; padding: 1rem; border-radius: 12px; cursor: pointer; display: flex; align-items: center; gap: 15px; transition: 0.3s;"
+                    onmouseover="this.style.background='rgba(255,255,255,0.1)'"
+                    onmouseout="this.style.background='none'">
+                    <i class="fas fa-sign-out-alt"></i> <span>Logout</span>
+                </li>
+            </ul>
+
+            <!-- SIDEBAR FOOTER (Mobile Only Actions) -->
+            <div class="sidebar-footer">
+                <div class="theme-item"
+                    style="padding: 0 1rem; display: flex; align-items: center; justify-content: space-between;">
+                    <span style="font-size: 0.9rem; font-weight: 600; color: var(--text-muted);">Dark Mode</span>
+                    <label class="theme-switch">
+                        <input type="checkbox" class="theme-switch__checkbox" id="sidebar-theme-toggle">
+                        <div class="theme-switch__container">
+                            <div class="theme-switch__clouds"></div>
+                            <div class="theme-switch__stars-container">
+                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 144 55" fill="none">
+                                    <path fill-rule="evenodd" clip-rule="evenodd"
+                                        d="M135.831 3.00688C135.055 3.85027 134.111 4.29946 133 4.35447C134.111 4.40947 135.055 4.85867 135.831 5.71123C136.607 6.55462 136.996 7.56303 136.996 8.72727C136.996 7.95722 137.172 7.25134 137.525 6.59129C137.886 5.93124 138.372 5.39954 138.98 5.00535C139.598 4.60199 140.268 4.39114 141 4.35447C139.88 4.2903 138.936 3.85027 138.16 3.00688C137.384 2.16348 136.996 1.16425 136.996 0C136.996 1.16425 136.607 2.16348 135.831 3.00688ZM31 23.3545C32.1114 23.2995 33.0551 22.8503 33.8313 22.0069C34.6075 21.1635 34.9956 20.1642 34.9956 19C34.9956 20.1642 35.3837 21.1635 36.1599 22.0069C36.9361 22.8503 37.8798 23.2903 39 23.3545C38.2679 23.3911 37.5976 23.602 36.9802 24.0053C36.3716 24.3995 35.8864 24.9312 35.5248 25.5913C35.172 26.2513 34.9956 26.9572 34.9956 27.7273C34.9956 26.563 34.6075 25.5546 33.8313 24.7112C33.0551 23.8587 32.1114 23.4095 31 23.3545ZM0 36.3545C1.11136 36.2995 2.05513 35.8503 2.83131 35.0069C3.6075 34.1635 3.99559 33.1642 3.99559 32C3.99559 33.1642 4.38368 34.1635 5.15987 35.0069C5.93605 35.8503 6.87982 36.2903 8 36.3545C7.26792 36.3911 6.59757 36.602 5.98015 37.0053C5.37155 37.3995 4.88644 37.9312 4.52481 38.5913C4.172 39.2513 3.99559 39.9572 3.99559 40.7273C3.99559 39.563 3.6075 38.5546 2.83131 37.7112C2.05513 36.8587 1.11136 36.4095 0 36.3545ZM56.8313 24.0069C56.0551 24.8503 55.1114 25.2995 54 25.3545C55.1114 25.4095 56.8313 26.7112C57.6075 27.5546 57.9956 28.563 57.9956 29.7273C57.9956 28.9572 58.172 28.2513 58.5248 27.5913C58.8864 26.9312 59.3716 26.3995 59.9802 26.0053C60.5976 25.602 61.2679 25.3911 62 25.3545C60.8798 25.2903 59.9361 24.8503 59.1599 24.0069C58.3837 23.1635 57.9956 22.1642 57.9956 21C57.9956 22.1642 57.6075 23.1635 56.8313 24.0069ZM81 25.3545C82.1114 25.2995 83.0551 24.8503 83.8313 24.0069C84.6075 23.1635 84.9956 22.1642 84.9956 21C84.9956 22.1642 85.3837 23.1635 86.1599 24.0069C86.9361 24.8503 87.8798 25.2903 89 25.3545C88.2679 25.3911 87.5976 25.602 86.9802 26.0053C86.3716 26.3995 85.8864 26.9312 85.5248 27.5913C85.172 28.2513 84.9956 28.9572 84.9956 29.7273C84.9956 28.563 84.6075 27.5546 83.8313 26.7112C83.0551 25.8587 82.1114 25.4095 81 25.3545ZM136 36.3545C137.111 36.2995 138.055 35.8503 138.831 35.0069C139.607 34.1635 139.996 33.1642 139.996 32C139.996 33.1642 140.384 34.1635 141.16 35.0069C141.936 35.8503 142.88 36.2903 144 36.3545C143.268 36.3911 142.598 36.602 141.98 37.0053C141.372 37.3995 140.886 37.9312 140.525 38.5913C140.172 39.2513 139.996 39.9572 139.996 40.7273C139.996 39.563 139.607 38.5546 138.831 37.7112C138.055 36.8587 137.111 36.4095 136 36.3545ZM101.831 49.0069C101.055 49.8503 100.111 50.2995 99 50.3545C100.111 50.4095 101.831 50.8587 101.831 51.7112C102.607 52.5546 102.996 53.563 102.996 54.7273C102.996 53.9572 103.172 53.2513 103.525 52.5913C103.886 51.9312 104.372 51.3995 104.98 51.0053C105.598 50.602 106.268 50.3911 107 50.3545C105.88 50.2903 104.936 49.8503 104.16 49.0069C103.384 48.1635 102.996 47.1642 102.996 46C102.996 47.1642 102.607 48.1635 101.831 49.0069Z"
+                                        fill="currentColor"></path>
+                                </svg>
+                            </div>
+                            <div class="theme-switch__circle-container">
+                                <div class="theme-switch__sun-moon-container">
+                                    <div class="theme-switch__moon">
+                                        <div class="theme-switch__spot"></div>
+                                        <div class="theme-switch__spot"></div>
+                                        <div class="theme-switch__spot"></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </label>
+                </div>
+                <div class="pair-item" style="padding: 1rem 0;">
+                    <button class="uiverse-btn" id="sidebarPairBtn" style="width: 100%; height: 45px;">
+                        <span><i class="fas fa-plus"></i> Pair Device</span>
+                    </button>
+                </div>
+            </div>
+
+        </aside>
+
+        <main class="main-content">
+            <!-- TOP HEADER -->
+            <header
+                style="background: transparent; box-shadow: none; padding: 0 0 2rem 0; backdrop-filter: none; position: static; display: flex; justify-content: space-between; align-items: center;">
+                <div style="display: flex; align-items: center; gap: 1rem;">
+                    <div class="hamburger" id="hamburger"><i class="fas fa-bars"></i></div>
+                    <div class="user-info">
+                        <h2 id="view-title" style="font-weight: 800; font-size: 2rem;">Real-Time Dashboard</h2>
+                        <p style="color: var(--text-muted);">Monitoring: <span id="childNameDisplay"
+                                style="font-weight: 700; color: var(--primary);">Loading...</span></p>
+                    </div>
+                </div>
+
+                <div class="header-actions" style="display: flex; align-items: center; gap: 1.5rem;">
+                    <!-- THEME SWITCH (LEFT OF BADGE) -->
+                    <label class="theme-switch">
+                        <input type="checkbox" class="theme-switch__checkbox" id="theme-toggle">
+                        <div class="theme-switch__container">
+                            <div class="theme-switch__clouds"></div>
+                            <div class="theme-switch__stars-container">
+                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 144 55" fill="none">
+                                    <path fill-rule="evenodd" clip-rule="evenodd"
+                                        d="M135.831 3.00688C135.055 3.85027 134.111 4.29946 133 4.35447C134.111 4.40947 135.055 4.85867 135.831 5.71123C136.607 6.55462 136.996 7.56303 136.996 8.72727C136.996 7.95722 137.172 7.25134 137.525 6.59129C137.886 5.93124 138.372 5.39954 138.98 5.00535C139.598 4.60199 140.268 4.39114 141 4.35447C139.88 4.2903 138.16 3.00688C137.384 2.16348 136.996 1.16425 136.996 0C136.996 1.16425 136.607 2.16348 135.831 3.00688ZM31 23.3545C32.1114 23.2995 33.0551 22.8503 33.8313 22.0069C34.6075 21.1635 34.9956 20.1642 34.9956 19C34.9956 20.1642 35.3837 21.1635 36.1599 22.0069C36.9361 22.8503 37.8798 23.2903 39 23.3545C38.2679 23.3911 37.5976 23.602 36.9802 24.0053C36.3716 24.3995 35.8864 24.9312 35.5248 25.5913C35.172 26.2513 34.9956 26.9572 34.9956 27.7273C34.9956 26.563 34.6075 25.5546 33.8313 24.7112C33.0551 23.8587 32.1114 23.4095 31 23.3545ZM0 36.3545C1.11136 36.2995 2.05513 35.8503 2.83131 35.0069C3.6075 34.1635 3.99559 33.1642 3.99559 32C3.99559 33.1642 4.38368 34.1635 5.15987 35.0069C5.93605 35.8503 6.87982 36.2903 8 36.3545C7.26792 36.3911 6.59757 36.602 5.98015 37.0053C5.37155 37.3995 4.88644 37.9312 4.52481 38.5913C4.172 39.2513 3.99559 39.9572 3.99559 40.7273C3.99559 39.563 3.6075 38.5546 2.83131 37.7112C2.05513 36.8587 1.11136 36.4095 0 36.3545ZM56.8313 24.0069C56.0551 24.8503 55.1114 25.2995 54 25.3545C55.1114 25.4095 56.8313 26.7112C57.6075 27.5546 57.9956 28.563 57.9956 29.7273C57.9956 28.9572 58.172 28.2513 58.5248 27.5913C58.8864 26.9312 59.3716 26.3995 59.9802 26.0053C60.5976 25.602 61.2679 25.3911 62 25.3545C60.8798 25.2903 59.9361 24.8503 59.1599 24.0069C58.3837 23.1635 57.9956 22.1642 57.9956 21C57.9956 22.1642 57.6075 23.1635 56.8313 24.0069ZM81 25.3545C82.1114 25.2995 83.0551 24.8503 83.8313 24.0069C84.6075 23.1635 84.9956 22.1642 84.9956 21C84.9956 22.1642 85.3837 23.1635 86.1599 24.0069C86.9361 24.8503 87.8798 25.2903 89 25.3545C88.2679 25.3911 87.5976 25.602 86.9802 26.0053C86.3716 26.3995 85.8864 26.9312 85.5248 27.5913C85.172 28.2513 84.9956 28.9572 84.9956 29.7273C84.9956 28.563 84.6075 27.5546 83.8313 26.7112C83.0551 25.8587 82.1114 25.4095 81 25.3545ZM136 36.3545C137.111 36.2995 138.055 35.8503 138.831 35.0069C139.607 34.1635 139.996 33.1642 139.996 32C139.996 33.1642 140.384 34.1635 141.16 35.0069C141.936 35.8503 142.88 36.2903 144 36.3545C143.268 36.3911 142.598 36.602 141.98 37.0053C141.372 37.3995 140.886 37.9312 140.525 38.5913C140.172 39.2513 139.996 39.9572 139.996 40.7273C139.996 39.563 139.607 38.5546 138.831 37.7112C138.055 36.8587 137.111 36.4095 136 36.3545ZM101.831 49.0069C101.055 49.8503 100.111 50.2995 99 50.3545C100.111 50.4095 101.831 50.8587 101.831 51.7112C102.607 52.5546 102.996 53.563 102.996 54.7273C102.996 53.9572 103.172 53.2513 103.525 52.5913C103.886 51.9312 104.372 51.3995 104.98 51.0053C105.598 50.602 106.268 50.3911 107 50.3545C105.88 50.2903 104.936 49.8503 104.16 49.0069C103.384 48.1635 102.996 47.1642 102.996 46C102.996 47.1642 102.607 48.1635 101.831 49.0069Z"
+                                        fill="currentColor"></path>
+                                </svg>
+                            </div>
+                            <div class="theme-switch__circle-container">
+                                <div class="theme-switch__sun-moon-container">
+                                    <div class="theme-switch__moon">
+                                        <div class="theme-switch__spot"></div>
+                                        <div class="theme-switch__spot"></div>
+                                        <div class="theme-switch__spot"></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </label>
+
+                    <div class="status-badge glass-panel"
+                        style="padding: 0.5rem 1rem; color: var(--success); font-weight: 700; display: flex; align-items: center;">
+                        <span class="live-dot"></span> LIVE
+                    </div>
+
+                    <!-- COMPACT PAIR BUTTON -->
+                    <button class="uiverse-btn" id="openPairModalBtn" style="width: 140px; height: 45px;">
+                        <span><i class="fas fa-plus"></i> Pair Device</span>
+                    </button>
+                </div>
+            </header>
+
+            <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+            <!-- DASHBOARD VIEW -->
+            <div id="dashboard-view" class="dashboard-view active">
+                <!-- MODAL PAIRING TOOL -->
+                <div class="modal-backdrop" id="pairingModal">
+                    <div class="modal-content glass-panel">
+                        <i class="fas fa-times modal-close" id="closePairingModal"></i>
+                        <i class="fas fa-satellite-dish"
+                            style="font-size: 3rem; color: var(--primary); margin-bottom: 1.5rem; display: block; text-align: center;"></i>
+                        <h3 style="text-align: center; margin-bottom: 1rem;">Pair New Device</h3>
+                        <p
+                            style="color: var(--text-muted); margin-bottom: 2rem; text-align: center; font-size: 0.9rem;">
+                            Enter your GuardLink Device ID found on your GPS hardware.
+                        </p>
+                        <div style="display: flex; flex-direction: column; gap: 1rem;">
+                            <input type="text" id="deviceIdInput" placeholder="Device ID (e.g. GL-1234)"
+                                style="width: 100%; padding: 1rem; border-radius: 12px; border: 1px solid var(--border); background: var(--input-bg); color: var(--text-main); font-weight: 600;">
+                            <button class="uiverse-btn" id="startPairingBtn" style="width: 100%; height: 50px;">
+                                <span>Link Device</span>
+                            </button>
+                        </div>
+                        <div id="pairingStatus" class="pairing-status"
+                            style="margin-top: 1.5rem; text-align: center; font-size: 0.9rem; min-height: 20px;"></div>
+                    </div>
+                </div>
+
+                <div class="status-grid">
+                    <div id="weather-card-trigger" class="weather-card-container">
+                        <div class="card">
+                            <svg class="weather" version="1.1" id="Layer_1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" x="0px" y="0px" width="100px" height="100px" viewBox="0 0 100 100" xml:space="preserve">  <image id="image0" width="100" height="100" x="0" y="0" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGQAAABkCAYAAABw4pVUAAAABGdBTUEAALGPC/xhBQAAACBjSFJNAAB6JgAAgIQAAPoAAACA6AAAdTAAAOpgAAA6mAAAF3CculE8AAAABmJLR0QA/wD/AP+gvaeTAAAACXBIWXMAAAsTAAALEwEAmpwYAAAMg0lEQVR42u2de5AcVb3HP7/unZ19Tt4vQsgGwpIABoREEVJqlFyLwgclEsmliFZULIWgqFHxlZKioBRKIVzBRwEmKUFQsQollhCzAW9xrzxKi/IiybVAgVjktdlkd3Z3errPzz+6Z3d2d2a3Z7bnsaF/VVvdc/qc032+nz3nd87p7tMQW2yxxRZbbLHFFltsscVWXZNaX0Ap1ruLeQ1ZlqN0CsxXQ6vCdFHaMKBCnxp6BNKqvCHKXs/mpfYPcaDW1x7W6haIdtGQdVlllDUoa1RZJTANBRQ02A79ZuTvEXEMPcBzCrvF0NUyj+dkDW6ty1jI6gqIbsEafBdrxLAB5TJRUqq5g1AWjLz0eWHH1fBrhO1te9kj38bUuuw5qwsg+hRzHJdNKB9HWTRCVIgaxoi0anhNlPvV5q7UVRyutRY1BaK7mOfYfEaVG0RJjREVKgpjRJghrXCv7XBb6zW8XitNagJEn6bZyfB14EsoyYKiQvVg5MVTwyDCbak2bpV1DFRbm6oDyXbxflW2IiwpKFYNYeTSql9jXka4ftoneaya+lQNiHbRloUfAlcNFbpeYYw8vj2T5dp519F3wgAZfIozLcPDKGdNJRh+HEGVvW0"></image></svg>
+                            <div class="main" id="weather-temp-display">-- °C</div>
+                            <div class="mainsub" id="weather-loc-display">Unknown Location</div>
+                        </div>
+                        <div class="card2">
+                            <div class="upper">
+                                <div class="humidity">
+                                    <div class="humiditytext">Humidity<br><span id="weather-humidity">--%</span></div>
+                                    <svg viewBox="0 0 30 30" height="30px" width="30px" xmlns="http://www.w3.org/2000/svg" class="humiditysvg"><image href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAB4AAAAeCAMAAAAM7l6QAAAABGdBTUEAALGPC/xhBQAAACBjSFJN
+          AAB6JgAAgIQAAPoAAACA6AAAdTAAAOpgAAA6mAAAF3CculE8AAABiVBMVEUAAAAAAP9NerV/f39O
+          e7ZQfLZVf6pRfbfL5fdRfbZIbbZmmcxols5nl85OebSPsteLrdVSfLZxl89ok9FqlM5ahsBdicNa
+          hsFcicRhjcdWgbpahsFfi8ZbhsFijsmErOWLt+9xndZcicJahsFahsFdicN5n81xjcZqlNRpls1q
+          lNBfn99pls9nkcxXgrpZgrtik81OebWNsdeMrtZOebRNerVZg7pwmMhNebRKdLRNerZNebHZ8v9o
+          lM9jj8rV7v3W7v1ch7+Ktu6Lt/CEsep7p+Cz1PO+3fqJte5/q+V+quOUvvLY8f+TvfKpzvapzfaq
+          z/aRvPGdxfSVv/LX8P/W8P+32fnK5vyMuPCmzPXW8P6ny/WWv/KOufGawvO22PjJ5vzB4PrU7v6i
+          yPSz1fiYwfKOufDD4funzPXF4vvE4vuOuvHV7/7U7/7G4/uNufCx1Pew0/ev0veu0feQu/G01viP
+          ufF/q+SCrud+quSItO2kyvWjyfVijslrltFmkcyEqtZgjMf///8NXQssAAAAPHRSTlMAAZgCW+EG
+          y+jMBxRaRXHC2H8bX0ry/vrhyvnw0PDHR0Be/e/4/f4SDDNiEFVb0eI5iMHCho7NwI0YOBdy59Cm
+          AAAAAWJLR0SCi7P/RAAAAAlwSFlzAAALEwAACxMBAJqcGAAAAAd0SU1FB+cCEBITAJMBs+kAAAFb
+          SURBVCjPY2CAAUYmZgY8gIWVBY8sGzsHJxc2CW4eXiDJx28jIAjiCgnzgoV5ebiBpIiomK2duISk
+          lL2Ng6O0jIwsmCsnIW5nKyYqwiDv5AwELq5uNjY27h6enh5grpcLiHKSZ1BwBgNvH6C0j68zKlCA
+          SfvZgIA/LukAsHQAVDgwCE06OAQoGxoMlQ4Lj0CVdo6MsomKhrJjfGwi0aSdY+NiYcx4G5sEdGkk
+          kGhjk4RHOjnEJgWPtLNvKprL07CpgktHpEfgk/a3ycAnnWmThRDMxpDOscmFi6Xl5aNLF+QUwqWL
+          bIoxogQBSpJskkpwS5cC4yYFp3RZElA6qQwh7VFeAWZXVFYByWpwxNcAueUeQGlFJWUZCZXauloV
+          CRllVdt6NbB0QyOIq6TIoK4BSrWaWpogSltHVw8srW8A4mqoY6R6QyOgrLEJztxiamZuZsGGOztZ
+          WlnD2QBCYbJl9Cx9XAAAACV0RVh0ZGF0ZTpjcmVhdGUAMjAyMy0wMi0xNlQxODoxOTowMCswMDow
+          MG/wqfUAAAAldEVYdGRhdGU6bW9kaWZ5ADIwMjMtMDItMTZUMTg6MTk6MDArMDA6MDAerRFJAAAA
+          KHRFWHRkYXRlOnRpbWVzdGFtcAAyMDIzLTAyLTE2VDE4OjE5OjAwKzAwOjAwSbgwlgAAAABJRU5ErkJggg==" x="0" y="0" height="30" width="30"></image></svg>
+                                </div>
+                                <div class="air">
+                                    <div class="airtext">Wind<br><span id="weather-wind">-- Km/h</span></div>
+                                    <svg class="airsvg" viewBox="0 0 30 30" height="30px" width="30px" xmlns="http://www.w3.org/2000/svg"><image id="image0" width="30" height="30" x="0" y="0" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAB4AAAAeCAMAAAAM7l6QAAAABGdBTUEAALGPC/xhBQAAACBjSFJN
+            AAB6JgAAgIQAAPoAAACA6AAAdTAAAOpgAAA6mAAAF3CculE8AAABaFBMVEUAAAAA//8ilfIhlfMg
+            lvIglfMglvIeku8cjf8glvMhlfIflvMhlfIhlvIglvMhl/MglvIglfIglPEfmfIhlfIglvQfn/8g
+            lfIglvIhlfMglfIglvMhl/AhlfIcm/AAf/8qlOkglPYglvIZmf8zmf8hlfIglfIXi+cilPMhlvMg
+            lfQhlvMglvIhlfIgl/MglvMhlvMhlfMhlvIfl+8hlvMhlfMglvMglvI/f/8hlvMilvMelvAglfIg
+            lvMhlvIglPIglvIhlfIkkfUglfMglfMhlvMhlvMilvMjlfEglvMhlfIhlfMglfIflvEnnOshlvIf
+            lPEflfIek/QglvIglvMhlfIime4jlPAglvMglvEhlvMhl/MglfMglfMhlvIak/Edk/UhlvIglfMg
+            l/IglvIglfIilPIhlvMhlfMhk/Eqqv8glvIglfMcl/UhlfMhlvIhlvMhlfIglfIhlfIgl/QflPQh
+            lvP///+FIn/GAAAAdnRSTlMAAVKu1MmNIQmy91ig/Z5s0fo3KP5dCL27Lvm0NvwSAgwf+woFv7oL
+            Q0RGa9L1Vtndx4sgme3FZgTIFiI/hvZld3sch8Tv7kI683nV6DgN4GBQMsycjw8k6nWqRW3cUxMa
+            5dpnfLU87N8mBrxXG5jnibjLoi8YaHuXCQAAAAFiS0dEd0Zk+dcAAAAJcEhZcwAACxMAAAsTAQCa
+            nBgAAAAHdElNRQfnAhEIBBbLW8PtAAABJ0lEQVQoz62RZ1fCMBSG46atomBR1IJ7g+KotKKgxYl7
+            4Z6493x/v6T0QKMtn/p8ec/Nk5Pc5BLiHCWlZeUVlVU21sWBwgvWuho1bqG2Dh6vla0X4ctGQyP8
+            VrqpuUVPCQGXlQ+26tEGtBfpX0JHp73t6kYPs9Db159nYDAEj8RoNxjCQ+xxvuFIgZHRMcemQMi4
+            iP+I8kRU0TUHG9RJqpWYFVPTcahKsc/jkSAzfgNuVvvjk5gj84W7FhZZvYRl4o0apFawGmT0GsKm
+            an0DmzS31O3cQgo75t27SNLYQyRNc/8AhzkROzrOPjCEE1poMk7Pzi8Sl7gyxp5B/Fq4Aa//A7m9
+            y7V6/2Ac+/hEy8CzUb68ysDbezp/rZL5+Pz6NvWh/TgwzV+1HV523WQ81AAAACV0RVh0ZGF0ZTpj
+            cmVhdGUAMjAyMy0wMi0xN1QwODowNDoyMiswMDowML1dmzYAAAAldEVYdGRhdGU6bW9kaWZ5ADIw
+            MjMtMDItMTYUMTgzODoxNTozMCswMDowMMW0IwAAACh0RVh0ZGF0ZTp0aW1lc3RhbXAAMjAyMy0wMi0xN1QwODowNDoyMiswMDowMHgH4t4AAAAASUVORK5CYII=" height="30" width="30"></image></svg>
+                                </div>
+                            </div>
+                            <div class="lower">
+                                <div class="aqi">
+                                    <svg viewBox="0 0 20 20" height="20px" width="20px" xmlns="http://www.w3.org/2000/svg" class="aqisvg"><image href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABQAAAAUCAMAAAC6V+0/AAAABGdBTUEAALGPC/xhBQAAACBjSFJN
+          AAB6JgAAgIQAAPoAAACA6AAAdTAAAOpgAAA6mAAAF3CculE8AAABBVBMVEUAAABL4f9O5v9P5f9Q
+          5f9R5/8AZsxB0vYAd9EAeNQAd9MeoOM1w/EYmuIZm+IXnOIAAP8AccYmrOgYmuAWneEA//8AdtQZ
+          m+JP5f8ZmeUAf89L3vwcoOQYmeIAddEAeNUrseocjeIAd9QAeNMxu+4kqucZmuEYm+IWmeI5xfIf
+          n99P3/9Q5v9Q5v9Q5v9G2Pk0wPA+zfZN4v5L3/w+zfUyve8iqOcrs+s9zPVM4f1N4v1E1vklrOki
+          p+cmrOhH2fpP5f5F1/kstewqs+tO4/4nruott+0or+pL3vxE1flK3vxA0fcjqecrtOxO5P4yvvAs
+          tOw6yPNA0Pc7yfQ4xfI3xPL////cI4U2AAAALnRSTlMAEXF3ZWsFeC3S26iVh7MsAQnAVCIBZ7Ft
+          ChBv6GonVZQJs4yLxtPNLY8IEHuINVg0ZAAAAAFiS0dEVgoN6YkAAAAJcEhZcwAACxMAAAsTAQCa
+          nBgAAAAHdElNRQfnAhIFCRn0J5yMAAAAq0lEQVQY02NgIAkwMjFDARMjXJBFDw5Y4IKsCEFWmBgb
+          u56+gaERsiAHJxe3nrGJqZm5haWeFQ8vHz9QUEAQqt3a1MbWTkhYRBRmprG9A5qZYuJ6jk62ziYu
+          QEEJSaiglDRIjaOpraubu4wsupM8PL2g2gXk5BX0vH18LYwgZiqCLOJQUlbR0/Nz9LcNCAwKVlVT
+          10DRbh1iGqqphc+b2ANEW0cXCnS0SQt0ALCcIug70CWhAAAAJXRFWHRkYXRlOmNyZWF0ZQAyMDIz
+          LTAyLTE4VDA1OjA5OjI1KzAwOjAwRMIpTAAAACV0RVh0ZGF0ZTptb2RpZnkAMjAyMy0wMi0xOFQw
+          NTowOToyNSswMDowMDWfkfAAAAAodEVYdGRhdGU6dGltZXN0YW1wADIwMjMtMDItMThUMDU6MDk6
+          MjUrMDA6MDBiirAvAAAAAElFTkSuQmCC" height="20" width="20"></image></svg>
+                                    <div class="aqitext">AQI<br><span id="weather-aqi">--</span></div>
+                                </div>
+                                <div class="realfeel">
+                                    <svg viewBox="0 0 20 20" height="20px" width="20px" xmlns="http://www.w3.org/2000/svg" class="rfsvg"><image href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABQAAAAUCAMAAAC6V+0/AAAABGdBTUEAALGPC/xhBQAAACBjSFJN
+          AAB6JgAAgIQAAPoAAACA6AAAdTAAAOpgAAA6mAAAF3CculE8AAABuVBMVEUAAAAAAAAECQkIDg4E
+          BAQAAAAAAAAFBQUHDAwIDg4MFBUNFRUKCgoPGhxGenw/b3FDdXcmRUYJDAwJDw9Pi40LFBQNFhYM
+          FhYPGhsMExUKEhIPGhoKEhQMExMOGhoMExMPGhoKFBQLExMNFxcKEhILFBQKExMKExQLEhILERMK
+          EREHDQ1SkJMuUlMABAQAAAASHh9FeXtAcXI8aWszWlwvU1M4Y2QjPT4NGBoAAAAAAAAAAAAAAAAA
+          AAAAAAAAAAAAAABYmZtWlplKgoVlsbRsvsF0zM9uwsVuwcNsvb9ecU53czF0bStgbkdqt7dntbhp
+          tbVxaCf5uxD+vxD7vBBTUilYlZdtwMNms7Zdc1P8vRDYpBR5b0imsKy0wcFzhoZdkpRldEx6cU3W
+          5eWLnJxdm51otrlZdl67kBWxvbmUo6RmfHxajo9ouLpqt7mJdiN8YxnH1dWVpaVfn6Jgl41OUUKv
+          u7pWe3xwxsldn6KmtLTO3NxUf4BswMN0ys1gpaedrKzT4uJjd3dsvcBqubxXg4Vgd3hthYVid3dh
+          dnZof39shYVkf4BVeXpqt7pksbJjr7Jdo6X////f0mPcAAAAQXRSTlMABGh/a1xUZIqPo7BH2vv4
+          /vJQgvyxwLLCpqXBsafBqcKutcCwuamtop+SgPzwOQzg/f728fD166Zla1o/PiEmFs+XjUIAAAAB
+          YktHRJKWBO8gAAAACXBIWXMAAAsTAAALEwEAmpwYAAAAB3RJTUUH5wISBQ8aO3RqsAAAAQlJREFU
+          GNNjYMAOGJmYmVlY2djYmZk5OLm4ecBivHyOTs7O/ALOTo6Oji6ugkJAQWERNxTgLgoUFEMVc/MQ
+          BwpKuLl5emon7+PpBBf0lwYIBgUHBwSGhYeFgwQgpoKC0W2RUcHB0TGxcfAJYuwxYMDE4OCgpGQhS
+          UoGCabJAQTm39KDgjEyQYHJWdo5brjxQUMEtLz+ooDAZAoqKXRXBgm4lpWXJMFBeoQQUVHZzq6yC
+          i1XX1KoABVXr3OobYGKNTc0takBBdVc3t9a29vaOzq7unt4+t34NoKDmBFRvTtQCCmrroArq6gEF
+          9Q0MnY2MTUxNzYxBwNwCHMj6llbWNrZ29jZg4IAjKhgAAWdbVO4nzP4AAAAldEVYdGRhdGU6Y3Jl
+          YXRlADIwMjMtMDItMThUMDU6MTU6MjYrMDA6MDCumAyfAAAAJXRFWHRkYXRlOm1vZGlmeQAyMDIz
+          LTAyLTE4VDA1OjE1OjI2KzAwOjAw38W0IwAAACh0RVh0ZGF0ZTp0aW1lc3RhbXAAMjAyMy0wMi0x
+          OFQwNToxNToyNiswMDowMIjQlfwAAAAASUVORK5CYII=" height="20" width="20"></image></svg>
+                                    <div class="realfeeltext">Real Feel<br><span id="weather-realfeel">-- °C</span></div>
+                                </div>
+                                <div class="pressure">
+                                    <svg viewBox="0 0 20 20" height="20px" width="20px" xmlns="http://www.w3.org/2000/svg" class="pressuresvg"><image href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABQAAAAUCAMAAAC6V+0/AAAABGdBTUEAALGPC/xhBQAAACBjSFJN
+          AAB6JgAAgIQAAPoAAACA6AAAdTAAAOpgAAA6mAAAF3CculE8AAABNVBMVEUAAAAAr8EArMAAqsAA
+          rMEBrMEBrMAAq8AArb8AqsIBrMEgtMa53+S53+QetMYArMEArMEAqrsArMA9scFegp4Cqr8Ao8gA
+          rMEErMHn6+wTobgArMAArMBCvc1sco8Aq8EArMFSqrmNWn1Dvs4Aq8EErcLo7O0SorgArMAAq8A8
+          sMBie5gCqr8BrMEftMa23eO33uQcs8YAq8AArMAAq8ABq8AAq8EAq8Mtdn9DW2OvvcSwvcSrucJ3
+          kZyvvcWvv8OruMJ6kZ55kJ2rusAArMHFzdLH0NS5xMru7u7l5+jm6Ojp3eDd4OK2ubvAhZL4G0en
+          rK1YYWV3foHu7e39Mlns7OwzXWQxW2Tl5+f6VHSssLKpra/9MVnc4OL1m6y5xcvv09kxcX5FWmR4
+          kJywvsWsusL///80ikJBAAAARHRSTlMAHUotv/j5vSw/9cvd3MrzPg/q4+rqDnXk+/NzucP3t873
+          /cJ05Przcunj8en0y93cyz28/vu7K1RASpWb/YBAhvP3hpKCbb4AAAABYktHRGYs1NklAAAACXBI
+          WXMAAAsTAAALEwEAmpwYAAAAB3RJTUUH5wISBRAIBZcVZgAAAM1JREFUGNNjYMAHGJmYGNGEmFlc
+          WKlc2DmQxTi5uHlc3Xj5+AUQYoJCwu4enl4e3iKiYnBBcQlJHw8PD18/fylpuKCMLFAoIDAoOERO
+          Hi6ooOjuERoWHuERqaSAUKkMVBkV7REcg6RSRVUtFijsEeevroGwXVMrHiSYoK2DsJ1BQFdP38PD
+          wJDfCNn1HMYmpqYmZuZoHrVITLTACBDLpCRLJK6VNRDY2CYn29qAWFZgQbsUIEhNBoJUEMsOLGhv
+          BwQOjk5Ojs4glj0DCQAAJCUofMKIT9cAAAAldEVYdGRhdGU6Y3JlYXRlADIwMjMtMDItMThUMDU6
+          MTY6MDgrMDA6MDBXtcu8AAAAJXRFWHRkYXRlOm1vZGlmeQAyMDIzLTAyLTE4VDA1OjExOjA4KzAw
+          OjAwJuhzAAAAACh0RVh0ZGF0ZTp0aW1lc3RhbXAAMjAyMy0wMi0xOFQwNToxNjowOCswMDowMHH9
+          Ut8AAAAASUVORK5CYII=" height="20" width="20"></image></svg>
+                                    <div class="pressuretext">Pressure<br><span id="weather-pressure">-- mbar</span></div>
+                                </div>
+                                <div class="card3" id="weather-aqi-status">Healthy</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="status-card glass-panel">
+                        <div class="status-val" id="lat-val">9.2648</div>
+                        <p style="color: var(--text-muted); font-size: 0.85rem; font-weight: 600;">Latitude</p>
+                    </div>
+                    <div class="status-card glass-panel">
+                        <div class="status-val" id="lng-val">76.7870</div>
+                        <p style="color: var(--text-muted); font-size: 0.85rem; font-weight: 600;">Longitude</p>
+                    </div>
+                    <div class="status-card glass-panel">
+                        <div class="status-val"><i class="fas fa-battery-three-quarters" id="batteryIcon"
+                                style="color: var(--success);"></i> <span id="batteryVal">78%</span></div>
+                        <p style="color: var(--text-muted); font-size: 0.85rem; font-weight: 600;">Device Battery</p>
+                    </div>
+                    <div class="status-card glass-panel">
+                        <div class="status-val" id="last-update">No Data</div>
+                        <p style="color: var(--text-muted); font-size: 0.85rem; font-weight: 600;">Last Update</p>
+                    </div>
+                </div>
+
+                <div class="content-grid">
+                    <section class="map-panel" style="position: relative;">
+                        <div class="map-container glass-panel">
+                            <div id="map"></div>
+                        </div>
+                        <!-- MAP LOCK OVERLAY -->
+                        <div class="map-lock-overlay" id="mapLockOverlay">
+                            <i class="fas fa-lock"></i>
+                            <h5>Tracking Locked</h5>
+                            <p style="opacity: 0.7; font-size: 0.9rem;">Please pair your device to unlock the live map.
+                            </p>
+                        </div>
+                    </section>
+                    <section class="alerts-panel glass-panel">
+                        <h3 style="margin-bottom: 2rem; font-weight: 800;"><i class="fas fa-bell"></i> Safety Alerts
+                        </h3>
+                        <div id="alertsContainer">
+                            <div class="alert-item" style="opacity: 0.5;">
+                                <p>Connect your device to see alerts.</p>
+                            </div>
+                        </div>
+                    </section>
+                </div>
+            </div>
+
+            <!-- FULL-SCREEN LIVE TRACKING VIEW -->
+            <div id="live-tracking-view">
+                <div id="live-map"></div>
+                <div class="tracking-hud glass-panel">
+                    <div
+                        style="display: flex; align-items: center; gap: 10px; margin-bottom: 1.5rem; color: var(--primary);">
+                        <i class="fas fa-satellite-dish fa-spin"></i>
+                        <h4 style="font-weight: 800;">Real-Time Tracking</h4>
+                    </div>
+                    <div class="hud-stat">
+                        <span class="hud-label">Current Speed</span>
+                        <span class="hud-value" id="hud-speed">0.0 km/h</span>
+                    </div>
+                    <div class="hud-stat">
+                        <span class="hud-label">Accuracy</span>
+                        <span class="hud-value">± 2.5m</span>
+                    </div>
+                    <div class="hud-stat">
+                        <span class="hud-label">Active Time</span>
+                        <span class="hud-value">04:12:05</span>
+                    </div>
+                    <button class="cta-button" style="width: 100%; margin-top: 1rem; font-size: 0.9rem;"
+                        id="clearPathBtn">
+                        Clear Path History
+                    </button>
+                </div>
+            </div>
+
+            <!-- LOCATION HISTORY VIEW -->
+            <div id="history-view" class="dashboard-view">
+                <h3 style="margin-bottom: 2rem; font-weight: 800;">Recent Movement Logs</h3>
+                <div class="history-table-container">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Date & Time</th>
+                                <th>Coordinates</th>
+                                <th>Accuracy</th>
+                                <th>Status</th>
+                                <th>Location Name</th>
+                            </tr>
+                        </thead>
+                        <tbody id="historyTableBody">
+                            <tr>
+                                <td>March 30, 2026 - 10:15</td>
+                                <td>9.2648° N, 76.7870° E</td>
+                                <td>± 5m</td>
+                                <td><span style="color: var(--success); font-weight: 800;">Active</span></td>
+                                <td>Pathanamthitta Town</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- SETTINGS VIEW -->
+            <div id="settings-view" class="dashboard-view">
+                <div class="settings-grid"
+                    style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 2rem;">
+                    <!-- CHILD PROFILE -->
+                    <div class="settings-card glass-panel" style="padding: 2.5rem;">
+                        <h4 style="margin-bottom: 2rem; font-weight: 800;"><i class="fas fa-child"></i> Child's Profile
+                        </h4>
+                        <div class="input-group">
+                            <label>Child's Name</label>
+                            <input type="text" id="childNameInput" placeholder="Enter Child's Name">
+                        </div>
+                        <div class="input-group">
+                            <label>Age</label>
+                            <input type="number" placeholder="Enter Age">
+                        </div>
+                    </div>
+
+                    <!-- PARENT PROFILE -->
+                    <div class="settings-card glass-panel" style="padding: 2.5rem;">
+                        <h4 style="margin-bottom: 2rem; font-weight: 800;"><i class="fas fa-user-pen"></i> Parent's
+                            Profile</h4>
+                        <div class="input-group">
+                            <label>Display Name</label>
+                            <input type="text" id="parentNameInput" placeholder="Enter Your Name">
+                        </div>
+                        <div class="input-group">
+                            <label>Email Notification</label>
+                            <input type="email" id="parentEmailDisplay" disabled style="opacity: 0.6;">
+                        </div>
+                    </div>
+
+                    <!-- DEVICE INFORMATION (Expanded) -->
+                    <div class="settings-card glass-panel" style="padding: 2.5rem;">
+                        <h4 style="margin-bottom: 1.5rem; font-weight: 800;"><i class="fas fa-microchip"></i> Device
+                            Information</h4>
+                        <div
+                            style="background: rgba(0,0,0,0.1); padding: 1.5rem; border-radius: 12px; margin-bottom: 2rem;">
+                            <div style="display: flex; justify-content: space-between; margin-bottom: 0.8rem;">
+                                <span style="color: var(--text-muted);">Status:</span>
+                                <span id="devStatus" style="font-weight: 700; color: var(--success);">Online</span>
+                            </div>
+                            <div style="display: flex; justify-content: space-between; margin-bottom: 0.8rem;">
+                                <span style="color: var(--text-muted);">Hardware ID:</span>
+                                <span id="devHWID" style="font-weight: 700;">GL-7729-AX</span>
+                            </div>
+                            <div style="display: flex; justify-content: space-between;">
+                                <span style="color: var(--text-muted);">Firmware:</span>
+                                <span style="font-weight: 700;">v2.1.4 (LTS)</span>
+                            </div>
+                        </div>
+
+                        <h5 style="margin-bottom: 1rem; opacity: 0.8;">Edit Device Details</h5>
+                        <div class="input-group">
+                            <label>Device Label</label>
+                            <input type="text" id="devLabelInput" value="Child's Tracker">
+                        </div>
+                        <button class="uiverse-btn" id="updateDevBtn" style="width: 100%; height: 45px;">
+                            <span>Update Device Info</span>
+                        </button>
+                        <p
+                            style="font-size: 0.75rem; color: var(--danger); margin-top: 1rem; text-align: center; cursor: pointer;">
+                            <u>Unpair this device</u></p>
+                    </div>
+
+                    <button class="uiverse-btn" id="saveProfileBtn" style="width: 100%; display: none;">
+                        <span>Save Global Profile</span>
+                    </button>
+                </div>
+            </div>
+
+        </main>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script type="module" src="main.js"></script>
+
+    <style>
+        @keyframes dash {
+            to {
+                stroke-dashoffset: 0;
+            }
+        }
+
+        @keyframes pulse {
+            0% {
+                opacity: 1;
+                transform: scale(1);
+            }
+
+            50% {
+                opacity: 0.5;
+                transform: scale(1.2);
+            }
+
+            100% {
+                opacity: 1;
+                transform: scale(1);
+            }
+        }
+
+        table {
+            width: 100%;
+            border-collapse: separate;
+            border-spacing: 0 10px;
+        }
+
+        th {
+            text-align: left;
+            padding: 1rem;
+            color: var(--text-muted);
+            font-weight: 700;
+        }
+
+        td {
+            padding: 1.2rem 1rem;
+            background: var(--bg-card);
+            backdrop-filter: blur(5px);
+        }
+
+        tr td:first-child {
+            border-radius: 12px 0 0 12px;
+        }
+
+        tr td:last-child {
+            border-radius: 0 12px 12px 0;
+        }
+
+        .history-table-container {
+            overflow-x: auto;
+        }
+    </style>
+
+    <script>
+        window.addEventListener('load', () => {
+            const preloader = document.getElementById('preloader');
+            if (preloader) {
+                setTimeout(() => {
+                    preloader.classList.add('hidden');
+                }, 1000);
+            }
+        });
+    </script>
+
+</body>
+
+</html>

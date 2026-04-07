@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Child Safety Tracker | Advanced Real-Time Protection</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+    <!-- PRELOADER -->
+    <div class="preloader-overlay" id="preloader">
+        <div class="loader-container" style="width: 800px; max-width: 95%;">
+            <svg viewBox="0 0 800 500" xmlns="http://www.w3.org/2000/svg">
+                <defs>
+                    <linearGradient id="chipGradient" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stop-color="#2d2d2d"></stop>
+                        <stop offset="100%" stop-color="#0f0f0f"></stop>
+                    </linearGradient>
+                    <linearGradient id="textGradient" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stop-color="#eeeeee"></stop>
+                        <stop offset="100%" stop-color="#888888"></stop>
+                    </linearGradient>
+                    <linearGradient id="pinGradient" x1="1" y1="0" x2="0" y2="0">
+                        <stop offset="0%" stop-color="#bbbbbb"></stop>
+                        <stop offset="50%" stop-color="#888888"></stop>
+                        <stop offset="100%" stop-color="#555555"></stop>
+                    </linearGradient>
+                </defs>
+                <g id="traces">
+                    <path d="M100 100 H200 V210 H326" class="trace-bg"></path>
+                    <path d="M100 100 H200 V210 H326" class="trace-flow purple"></path>
+                    <path d="M80 180 H180 V230 H326" class="trace-bg"></path>
+                    <path d="M80 180 H180 V230 H326" class="trace-flow blue"></path>
+                    <path d="M60 260 H150 V250 H326" class="trace-bg"></path>
+                    <path d="M60 260 H150 V250 H326" class="trace-flow yellow"></path>
+                    <path d="M100 350 H200 V270 H326" class="trace-bg"></path>
+                    <path d="M100 350 H200 V270 H326" class="trace-flow green"></path>
+                    <path d="M700 90 H560 V210 H474" class="trace-bg"></path>
+                    <path d="M700 90 H560 V210 H474" class="trace-flow blue"></path>
+                    <path d="M740 160 H580 V230 H474" class="trace-bg"></path>
+                    <path d="M740 160 H580 V230 H474" class="trace-flow green"></path>
+                    <path d="M720 250 H590 V250 H474" class="trace-bg"></path>
+                    <path d="M720 250 H590 V250 H474" class="trace-flow red"></path>
+                    <path d="M680 340 H570 V270 H474" class="trace-bg"></path>
+                    <path d="M680 340 H570 V270 H474" class="trace-flow yellow"></path>
+                </g>
+                <rect x="330" y="190" width="140" height="100" rx="20" ry="20" fill="url(#chipGradient)" stroke="#222" stroke-width="3"></rect>
+                <g>
+                    <rect x="322" y="205" width="8" height="10" fill="url(#pinGradient)" rx="2"></rect>
+                    <rect x="322" y="225" width="8" height="10" fill="url(#pinGradient)" rx="2"></rect>
+                    <rect x="322" y="245" width="8" height="10" fill="url(#pinGradient)" rx="2"></rect>
+                    <rect x="322" y="265" width="8" height="10" fill="url(#pinGradient)" rx="2"></rect>
+                </g>
+                <g>
+                    <rect x="470" y="205" width="8" height="10" fill="url(#pinGradient)" rx="2"></rect>
+                    <rect x="470" y="225" width="8" height="10" fill="url(#pinGradient)" rx="2"></rect>
+                    <rect x="470" y="245" width="8" height="10" fill="url(#pinGradient)" rx="2"></rect>
+                    <rect x="470" y="265" width="8" height="10" fill="url(#pinGradient)" rx="2"></rect>
+                </g>
+                <text x="400" y="240" font-family="Arial, sans-serif" font-size="22" fill="url(#textGradient)" text-anchor="middle" alignment-baseline="middle">Initializing GuardLink...</text>
+            </svg>
+        </div>
+    </div>
+
+    <header>
+        <h1><i class="fas fa-shield-child"></i> GuardLink</h1>
+        <nav id="desktop-nav">
+            <a href="index.html">Home</a>
+            <a href="Features.html">Features</a>
+            <a href="#how-it-works">How it Works</a>
+            <a href="#">Support</a>
+        </nav>
+        <div class="header-btns" style="display: flex; align-items: center; gap: 1.5rem;">
+            <a href="parent.html" class="uiverse-btn mobile-hide" style="width: 140px; height: 45px;">
+                <span>Parent Login</span>
+            </a>
+            <div class="hamburger-btn" id="drawerToggle">
+                <i class="fas fa-bars"></i>
+            </div>
+        </div>
+    </header>
+
+    <!-- MOBILE NAVIGATION DRAWER -->
+    <div class="drawer-overlay" id="drawerOverlay"></div>
+    <div class="index-drawer" id="sideDrawer">
+        <h2 style="padding: 1rem; color: var(--primary);">GuardMenu</h2>
+        <a href="index.html"><i class="fas fa-home"></i> Home</a>
+        <a href="Features.html"><i class="fas fa-star"></i> Features</a>
+        <a href="#how-it-works"><i class="fas fa-info-circle"></i> How it Works</a>
+        <a href="#"><i class="fas fa-headset"></i> Support</a>
+        <a href="parent.html" style="background: var(--primary); color: white; margin-top: auto; justify-content: center;"><i class="fas fa-sign-in-alt"></i> Parent Access</a>
+    </div>
+
+    <!-- SIDE DRAWER MENU -->
+    <div class="drawer-overlay" id="drawerOverlay"></div>
+    <div class="side-drawer" id="sideDrawer">
+        <div class="drawer-item">
+            <label>Menu</label>
+            <a href="index.html" style="color: var(--text-main); text-decoration: none; font-weight: 600; margin-top: 0.5rem;">Home</a>
+            <a href="Features.html" style="color: var(--text-main); text-decoration: none; font-weight: 600;">Features</a>
+        </div>
+        <div class="drawer-item" style="margin-top: 2rem;">
+            <label>Appearance</label>
+            <div style="display: flex; align-items: center; justify-content: space-between; margin-top: 0.5rem;">
+                <span style="font-size: 0.95rem; font-weight: 600;">Dark Mode</span>
+                <label class="theme-switch">
+                    <input type="checkbox" class="theme-switch__checkbox" id="theme-toggle">
+                    <div class="theme-switch__container">
+                        <div class="theme-switch__clouds"></div>
+                        <div class="theme-switch__stars-container">
+                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 144 55" fill="none">
+                                <path fill-rule="evenodd" clip-rule="evenodd" d="M135.831 3.00688C135.055 3.85027 134.111 4.29946 133 4.35447C134.111 4.40947 135.055 4.85867 135.831 5.71123C136.607 6.55462 136.996 7.56303 136.996 8.72727C136.996 7.95722 137.172 7.25134 137.525 6.59129C137.886 5.93124 138.372 5.39954 138.98 5.00535C139.598 4.60199 140.268 4.39114 141 4.35447C139.88 4.2903 138.936 3.85027 138.16 3.00688C137.384 2.16348 136.996 1.16425 136.996 0C136.996 1.16425 136.607 2.16348 135.831 3.00688ZM31 23.3545C32.1114 23.2995 33.0551 22.8503 33.8313 22.0069C34.6075 21.1635 34.9956 20.1642 34.9956 19C34.9956 20.1642 35.3837 21.1635 36.1599 22.0069C36.9361 22.8503 37.8798 23.2903 39 23.3545C38.2679 23.3911 37.5976 23.602 36.9802 24.0053C36.3716 24.3995 35.8864 24.9312 35.5248 25.5913C35.172 26.2513 34.9956 26.9572 34.9956 27.7273C34.9956 26.563 34.6075 25.5546 33.8313 24.7112C33.0551 23.8587 32.1114 23.4095 31 23.3545ZM0 36.3545C1.11136 36.2995 2.05513 35.8503 2.83131 35.0069C3.6075 34.1635 3.99559 33.1642 3.99559 32C3.99559 33.1642 4.38368 34.1635 5.15987 35.0069C5.93605 35.8503 6.87982 36.2903 8 36.3545C7.26792 36.3911 6.59757 36.602 5.98015 37.0053C5.37155 37.3995 4.88644 37.9312 4.52481 38.5913C4.172 39.2513 3.99559 39.9572 3.99559 40.7273C3.99559 39.563 3.6075 38.5546 2.83131 37.7112C2.05513 36.8587 1.11136 36.4095 0 36.3545ZM56.8313 24.0069C56.0551 24.8503 55.1114 25.2995 54 25.3545C55.1114 25.4095 56.8313 26.7112C57.6075 27.5546 57.9956 28.563 57.9956 29.7273C57.9956 28.9572 58.172 28.2513 58.5248 27.5913C58.8864 26.9312 59.3716 26.3995 59.9802 26.0053C60.5976 25.602 61.2679 25.3911 62 25.3545C60.8798 25.2903 59.9361 24.8503 59.1599 24.0069C58.3837 23.1635 57.9956 22.1642 57.9956 21C57.9956 22.1642 57.6075 23.1635 56.8313 24.0069ZM81 25.3545C82.1114 25.2995 83.0551 24.8503 83.8313 24.0069C84.6075 23.1635 84.9956 22.1642 84.9956 21C84.9956 22.1642 85.3837 23.1635 86.1599 24.0069C86.9361 24.8503 87.8798 25.2903 89 25.3545C88.2679 25.3911 87.5976 25.602 86.9802 26.0053C86.3716 26.3995 85.8864 26.9312 85.5248 27.5913C85.172 28.2513 84.9956 28.9572 84.9956 29.7273C84.9956 28.563 84.6075 27.5546 83.8313 26.7112C83.0551 25.8587 82.1114 25.4095 81 25.3545ZM136 36.3545C137.111 36.2995 138.055 35.8503 138.831 35.0069C139.607 34.1635 139.996 33.1642 139.996 32C139.996 33.1642 140.384 34.1635 141.16 35.0069C141.936 35.8503 142.88 36.2903 144 36.3545C143.268 36.3911 142.598 36.602 141.98 37.0053C141.372 37.3995 140.886 37.9312 140.525 38.5913C140.172 39.2513 139.996 39.9572 139.996 40.7273C139.996 39.563 139.607 38.5546 138.831 37.7112C138.055 36.8587 137.111 36.4095 136 36.3545ZM101.831 49.0069C101.055 49.8503 100.111 50.2995 99 50.3545C100.111 50.4095 101.831 50.8587 101.831 51.7112C102.607 52.5546 102.996 53.563 102.996 54.7273C102.996 53.9572 103.172 53.2513 103.525 52.5913C103.886 51.9312 104.372 51.3995 104.98 51.0053C105.598 50.602 106.268 50.3911 107 50.3545C105.88 50.2903 104.936 49.8503 104.16 49.0069C103.384 48.1635 102.996 47.1642 102.996 46C102.996 47.1642 102.607 48.1635 101.831 49.0069Z" fill="currentColor"></path>
+                            </svg>
+                        </div>
+                        <div class="theme-switch__circle-container">
+                            <div class="theme-switch__sun-moon-container">
+                                <div class="theme-switch__moon">
+                                    <div class="theme-switch__spot"></div>
+                                    <div class="theme-switch__spot"></div>
+                                    <div class="theme-switch__spot"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </label>
+            </div>
+        </div>
+    </div>
+
+    <section class="hero">
+        <div class="hero-text">
+            <span class="badge" style="background: rgba(59, 130, 246, 0.2); color: var(--primary); padding: 0.5rem 1.2rem; border-radius: 50px; font-weight: 700; font-size: 0.85rem; margin-bottom: 1.5rem; display: inline-block; letter-spacing: 1px; text-transform: uppercase;">Real-Time Protection</span>
+            <h2>Your Child's Safety,<br><span style="color: var(--primary);">In The Palm Of Your Hand.</span></h2>
+            <p>Advanced real-time tracking powered by Arduino and GSM technology. Instant alerts, geofencing, and SOS emergency support for total peace of mind.</p>
+            <div class="hero-btns" style="display: flex; gap: 1.5rem; justify-content: center; align-items: center; margin-top: 1rem;">
+                <a href="parent.html" style="text-decoration: none;">
+                    <button class="uiverse-btn" style="width: 200px; height: 55px;">
+                        <span>Get Started Now <i class="fas fa-arrow-right" style="margin-left: 8px;"></i></span>
+                    </button>
+                </a>
+                <a href="Features.html" style="text-decoration: none; font-weight: 700; color: white; display: flex; align-items: center; gap: 8px; transition: 0.3s;" onmouseover="this.style.opacity='0.8'" onmouseout="this.style.opacity='1'">
+                    View Features <i class="fas fa-circle-play"></i>
+                </a>
+            </div>
+        </div>
+    </section>
+
+    <section class="how-it-works" id="how-it-works">
+        <div class="section-center">
+            <h2 class="section-title">How Our System Works</h2>
+            <p class="section-desc">A seamless integration of custom hardware and cloud software designed for reliability.</p>
+        </div>
+
+        <div class="flow-container">
+            <div class="hw-card">
+                <i class="fas fa-microchip" style="color: var(--primary);"></i>
+                <h4>Hardware Tracking</h4>
+                <p>An **Arduino Nano** processes data from the **NEO-6 GPS** module to find coordinates.</p>
+            </div>
+            <div class="hw-arrow"><i class="fas fa-chevron-right"></i></div>
+            <div class="hw-card">
+                <i class="fas fa-tower-cell" style="color: var(--success);"></i>
+                <h4>GSM Transmission</h4>
+                <p>The **SIM800L module** sends the location data via the cellular network to our Cloud Server.</p>
+            </div>
+            <div class="hw-arrow"><i class="fas fa-chevron-right"></i></div>
+            <div class="hw-card">
+                <i class="fas fa-desktop" style="color: var(--accent);"></i>
+                <h4>Live Monitoring</h4>
+                <p>The **GuardLink Dashboard** renders the data on an interactive map for parents instantly.</p>
+            </div>
+        </div>
+    </section>
+
+    <footer class="site-footer">
+        <div class="footer-grid">
+            <!-- COLUMN 1: BRAND -->
+            <div class="footer-col">
+                <h2 style="color: var(--primary); font-size: 1.5rem; margin-bottom: 1.5rem;"><i class="fas fa-shield-child"></i> GuardLink</h2>
+                <p>Ensuring safety through advanced technology. We empower parents with real-time tracking, intelligent geofencing, and instant SOS alerts powered by Arduino and GPS integration.</p>
+                <div class="footer-socials">
+                    <a href="#" class="social-btn"><i class="fab fa-facebook-f"></i></a>
+                    <a href="#" class="social-btn"><i class="fab fa-twitter"></i></a>
+                    <a href="#" class="social-btn"><i class="fab fa-linkedin-in"></i></a>
+                </div>
+            </div>
+
+            <!-- COLUMN 2: PLATFORM -->
+            <div class="footer-col">
+                <h4>Platform</h4>
+                <ul class="footer-links-list">
+                    <li><a href="index.html">Live Dashboard</a></li>
+                    <li><a href="Features.html">Core Features</a></li>
+                    <li><a href="#how-it-works">How it Works</a></li>
+                    <li><a href="#">System Status</a></li>
+                </ul>
+            </div>
+
+            <!-- COLUMN 3: RESOURCES -->
+            <div class="footer-col">
+                <h4>Resources</h4>
+                <ul class="footer-links-list">
+                    <li><a href="#">Privacy Center</a></li>
+                    <li><a href="#">Terms of Use</a></li>
+                    <li><a href="#">Support Portal</a></li>
+                    <li><a href="#">API Docs</a></li>
+                </ul>
+            </div>
+
+            <!-- COLUMN 4: CONNECT -->
+            <div class="footer-col">
+                <h4>Company</h4>
+                <ul class="footer-links-list">
+                    <li><a href="#">About Us</a></li>
+                    <li><a href="#">Contact Sales</a></li>
+                    <li><a href="#">Partner Program</a></li>
+                    <li><a href="#">Community</a></li>
+                </ul>
+            </div>
+        </div>
+
+        <div class="footer-bottom">
+            <p>© 2026 GuardLink Systems. All rights reserved. <span style="margin-left: 10px; opacity: 0.5;">Secure Child Tracking</span></p>
+            <div class="tech-badge">
+                <i class="fas fa-microchip"></i>
+                Powered by Arduino Nano + Neo-6M GPS
+            </div>
+        </div>
+    </footer>
+
+    <script src="index.js"></script>
+
+</body>
+
+</html>

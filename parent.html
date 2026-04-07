@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Parent Portal | GuardLink</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body class="auth-page">
+
+    <!-- PRELOADER -->
+    <div class="preloader-overlay" id="preloader">
+        <div class="loader-container">
+            <svg viewBox="0 0 800 500" xmlns="http://www.w3.org/2000/svg">
+                <defs>
+                    <linearGradient id="chipGradient" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stop-color="#2d2d2d"></stop>
+                        <stop offset="100%" stop-color="#0f0f0f"></stop>
+                    </linearGradient>
+                    <linearGradient id="textGradient" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stop-color="#eeeeee"></stop>
+                        <stop offset="100%" stop-color="#888888"></stop>
+                    </linearGradient>
+                    <linearGradient id="pinGradient" x1="1" y1="0" x2="0" y2="0">
+                        <stop offset="0%" stop-color="#bbbbbb"></stop>
+                        <stop offset="50%" stop-color="#888888"></stop>
+                        <stop offset="100%" stop-color="#555555"></stop>
+                    </linearGradient>
+                </defs>
+                <g id="traces">
+                    <path d="M100 100 H200 V210 H326" class="trace-bg"></path>
+                    <path d="M100 100 H200 V210 H326" class="trace-flow purple"></path>
+                    <path d="M80 180 H180 V230 H326" class="trace-bg"></path>
+                    <path d="M80 180 H180 V230 H326" class="trace-flow blue"></path>
+                    <path d="M60 260 H150 V250 H326" class="trace-bg"></path>
+                    <path d="M60 260 H150 V250 H326" class="trace-flow yellow"></path>
+                    <path d="M100 350 H200 V270 H326" class="trace-bg"></path>
+                    <path d="M100 350 H200 V270 H326" class="trace-flow green"></path>
+                    <path d="M700 90 H560 V210 H474" class="trace-bg"></path>
+                    <path d="M700 90 H560 V210 H474" class="trace-flow blue"></path>
+                    <path d="M740 160 H580 V230 H474" class="trace-bg"></path>
+                    <path d="M740 160 H580 V230 H474" class="trace-flow green"></path>
+                    <path d="M720 250 H590 V250 H474" class="trace-bg"></path>
+                    <path d="M720 250 H590 V250 H474" class="trace-flow red"></path>
+                    <path d="M680 340 H570 V270 H474" class="trace-bg"></path>
+                    <path d="M680 340 H570 V270 H474" class="trace-flow yellow"></path>
+                </g>
+                <rect x="330" y="190" width="140" height="100" rx="20" ry="20" fill="url(#chipGradient)" stroke="#222"
+                    stroke-width="3"></rect>
+                <g>
+                    <rect x="322" y="205" width="8" height="10" fill="url(#pinGradient)" rx="2"></rect>
+                    <rect x="322" y="225" width="8" height="10" fill="url(#pinGradient)" rx="2"></rect>
+                    <rect x="322" y="245" width="8" height="10" fill="url(#pinGradient)" rx="2"></rect>
+                    <rect x="322" y="265" width="8" height="10" fill="url(#pinGradient)" rx="2"></rect>
+                </g>
+                <g>
+                    <rect x="470" y="205" width="8" height="10" fill="url(#pinGradient)" rx="2"></rect>
+                    <rect x="470" y="225" width="8" height="10" fill="url(#pinGradient)" rx="2"></rect>
+                    <rect x="470" y="245" width="8" height="10" fill="url(#pinGradient)" rx="2"></rect>
+                    <rect x="470" y="265" width="8" height="10" fill="url(#pinGradient)" rx="2"></rect>
+                </g>
+                <text x="400" y="240" font-family="Arial, sans-serif" font-size="22" fill="url(#textGradient)"
+                    text-anchor="middle" alignment-baseline="middle">Booting Secure Auth...</text>
+            </svg>
+        </div>
+    </div>
+
+    <!-- NOTIFICATION CONTAINER -->
+    <div id="notification-container" class="notification-container"></div>
+
+    <div class="auth-container" id="authContainer">
+
+        <!-- LOGIN VIEW -->
+        <div class="auth-card login-view glass-panel">
+            <div class="logo">
+                <i class="fas fa-shield-child" style="font-size: 3rem; color: var(--primary);"></i>
+            </div>
+            <h2>Welcome Back</h2>
+            <p style="margin-bottom: 2rem; color: var(--text-muted);">Securely monitor your child's safety in
+                Pathanamthitta.</p>
+
+            <form id="loginForm">
+                <div class="input-group">
+                    <label>Email Address</label>
+                    <input type="email" id="loginEmail" placeholder="name@example.com" required>
+                    <div class="error-msg" id="loginEmailError">Invalid email or password.</div>
+                </div>
+                <div class="input-group">
+                    <label>Password</label>
+                    <div class="password-wrapper">
+                        <input type="password" id="loginPassword" placeholder="••••••••" required>
+                        <i class="fas fa-eye toggle-password" id="toggleLoginPassword"></i>
+                    </div>
+                </div>
+                <button type="submit" class="uiverse-btn" style="width: 100%; margin-top: 1rem;" id="loginBtn">
+                    <span>Sign In <i class="fas fa-arrow-right" style="margin-left: 8px;"></i></span>
+                </button>
+            </form>
+
+            <div style="margin-top: 2rem; font-size: 0.95rem;">
+                Don't have an account? <a href="#" id="toSignup"
+                    style="color: var(--primary); font-weight: 800; text-decoration: none;">Create Account</a>
+            </div>
+
+            <div style="margin-top: 2.5rem; display: flex; flex-direction: column; align-items: center; gap: 1rem;">
+                <a href="index.html"
+                    style="color: var(--secondary); text-decoration: none; font-size: 0.9rem; font-weight: 600;">
+                    <i class="fas fa-chevron-left"></i> Back to Home
+                </a>
+            </div>
+        </div>
+
+        <!-- SIGNUP VIEW -->
+        <div class="auth-card signup-view glass-panel">
+            <div class="logo">
+                <i class="fas fa-user-plus" style="font-size: 3rem; color: var(--success);"></i>
+            </div>
+            <h2>Create Account</h2>
+            <p style="margin-bottom: 2rem; color: var(--text-muted);">Join GuardLink to protect your loved ones today.
+            </p>
+
+            <form id="signupForm">
+                <div class="input-group">
+                    <label>Full Name</label>
+                    <input type="text" id="signupName" placeholder="John Doe" required minlength="3">
+                    <div class="error-msg" id="nameError">Name must be at least 3 characters.</div>
+                </div>
+                <div class="input-group">
+                    <label>Email Address</label>
+                    <input type="email" id="signupEmail" placeholder="name@example.com" required>
+                    <div class="error-msg" id="emailError">Please enter a valid email.</div>
+                </div>
+                <div class="input-group">
+                    <label>Create Password</label>
+                    <div class="password-wrapper">
+                        <input type="password" id="signupPassword" placeholder="••••••••" required>
+                        <i class="fas fa-eye toggle-password" id="toggleSignupPassword"></i>
+                    </div>
+                    <div class="strength-meter" id="strengthMeter">
+                        <div class="strength-bar" id="strengthBar"></div>
+                    </div>
+                    <div class="strength-text" id="strengthText">Strength: Poor</div>
+                    <div class="error-msg" id="passError">Password must be at least 6 characters, include a number and a
+                        special character.</div>
+                </div>
+                <button type="submit" class="uiverse-btn" style="width: 100%; margin-top: 1.5rem;" id="signupBtn">
+                    <span>Register Now <i class="fas fa-check-circle" style="margin-left: 8px;"></i></span>
+                </button>
+            </form>
+
+            <div style="margin-top: 2rem; font-size: 0.95rem;">
+                Already have an account? <a href="#" id="toLogin"
+                    style="color: var(--primary); font-weight: 800; text-decoration: none;">Sign In</a>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Firebase SDK & Multi-Page Config -->
+    <script type="module" src="parent.js"></script>
+
+</body>
+
+</html>
