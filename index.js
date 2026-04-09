@@ -24,20 +24,25 @@ if (sideDrawer) {
 
 // THEME PERSISTENCE
 const themeToggle = document.getElementById('theme-toggle');
+const sidebarThemeToggle = document.getElementById('sidebar-theme-toggle');
 const savedTheme = localStorage.getItem('theme') || 'light';
 
-if (savedTheme === 'dark') {
-    document.documentElement.setAttribute('data-theme', 'dark');
-    if (themeToggle) themeToggle.checked = true;
-}
+const applyTheme = (theme) => {
+    document.documentElement.setAttribute('data-theme', theme);
+    localStorage.setItem('theme', theme);
+    if (themeToggle) themeToggle.checked = (theme === 'dark');
+    if (sidebarThemeToggle) sidebarThemeToggle.checked = (theme === 'dark');
+};
 
-if (themeToggle) {
-    themeToggle.addEventListener('change', (e) => {
-        const theme = e.target.checked ? 'dark' : 'light';
-        document.documentElement.setAttribute('data-theme', theme);
-        localStorage.setItem('theme', theme);
-    });
-}
+if (savedTheme === 'dark') applyTheme('dark');
+
+[themeToggle, sidebarThemeToggle].forEach(toggle => {
+    if (toggle) {
+        toggle.addEventListener('change', (e) => {
+            applyTheme(e.target.checked ? 'dark' : 'light');
+        });
+    }
+});
 
 // SMOOTH SCROLLING
 document.querySelectorAll('a[href^="#"]').forEach(anchor => {
