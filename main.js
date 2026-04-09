@@ -9,6 +9,8 @@ let deviceBattery = 78;
 let isDevicePaired = localStorage.getItem('pairedDevice') ? true : false;
 let currentDeviceId = localStorage.getItem('pairedDevice') || "";
 let locationUnsubscribe = null;
+let lastPos = null;
+let lastTime = null;
 
 // THEME LOGIC
 const themeToggle = document.getElementById('theme-toggle');
@@ -150,8 +152,8 @@ if (startPairingBtn) {
                     lastUpdate: new Date(),
                     owner: auth.currentUser.uid,
                     status: 'online',
-                    lat: 9.2648,
-                    lng: 76.7870
+                    lat: null,
+                    lng: null
                 });
             }
 
@@ -206,7 +208,7 @@ let polyline = L.polyline(pathCoordinates, { color: '#3b82f6', weight: 6, opacit
 
 // TRACKING CONTROL (Firestore Real-time)
 function startTrackingFirestore() {
-    if (locationUnsubscribe) return;
+    stopTracking();
     if (!currentDeviceId) return;
 
     const deviceRef = doc(db, "devices", currentDeviceId);
@@ -227,6 +229,8 @@ function stopTracking() {
 
 function updateUIMarker(data) {
     const { lat, lng, lastUpdate, battery, weather } = data;
+    if (lat === null || lng === null) return;
+    
     const newPos = [lat, lng];
     const now = Date.now();
     
@@ -307,8 +311,11 @@ function updateUIMarker(data) {
         polyline.setLatLngs(pathCoordinates);
     }
 
-    const dist = marker.getLatLng().distanceTo(L.latLng(lastPos));
-    const speed = (dist / 1000) / ((now - lastTime) / 1000 / 3600 || 1);
+    let speed = 0.0;
+    if (lastPos && lastTime) {
+        const dist = marker.getLatLng().distanceTo(L.latLng(lastPos));
+        speed = (dist / 1000) / ((now - lastTime) / 1000 / 3600 || 1);
+    }
     if (document.getElementById('hud-speed')) document.getElementById('hud-speed').innerText = `${speed.toFixed(1)} km/h`;
 
     // Auto-Follow Logic
@@ -487,5 +494,25 @@ window.addEventListener('load', () => {
         setTimeout(() => {
             preloader.classList.add('hidden');
         }, 1000);
+    }
+});
+
+// UNPAIR DEVICE LOGIC
+document.querySelectorAll('p').forEach(p => {
+    if (p.textContent.includes("Unpair this device")) {
+        p.addEventListener('click', () => {
+            localStorage.removeItem('pairedDevice');
+            isDevicePaired = false;
+            currentDeviceId = "";
+            lastPos = null;
+            lastTime = null;
+            pathCoordinates = [defaultPos];
+            polyline.setLatLngs([]);
+            marker.setLatLng(defaultPos);
+            liveMarker.setLatLng(defaultPos);
+            checkConnectionState();
+            updateUINames();
+            showNotification("Success", "Device unpaired successfully.");
+        });
     }
 });

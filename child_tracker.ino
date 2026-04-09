@@ -27,6 +27,7 @@ TinyGPSPlus gps;
 
 unsigned long lastSendTime = 0;
 const unsigned long sendInterval = 5000; // Send every 5 seconds
+bool gprsInitialized = false;
 
 void setup() {
   Serial.begin(9600);
@@ -36,10 +37,12 @@ void setup() {
   Serial.println("GuardLink Tracker Initializing...");
   delay(3000); 
   
-  initGPRS();
+  sim800.listen();
+  gprsInitialized = initGPRS();
 }
 
 void loop() {
+  gpsSerial.listen();
   while (gpsSerial.available() > 0) {
     gps.encode(gpsSerial.read());
   }
@@ -52,8 +55,17 @@ void loop() {
       Serial.print("GPS Locked! Lat: "); Serial.print(lat, 6);
       Serial.print(" Lng: "); Serial.println(lng, 6);
       
-      int bat = getBatteryLevel();
-      sendToServer(lat, lng, bat);
+      sim800.listen();
+      if (!gprsInitialized) {
+        gprsInitialized = initGPRS();
+      }
+      
+      if (gprsInitialized) {
+        int bat = getBatteryLevel();
+        if (!sendToServer(lat, lng, bat)) {
+          gprsInitialized = false; // Force re-init on next cycle
+        }
+      }
       lastSendTime = millis();
     } else {
       Serial.println("Waiting for GPS fix...");
@@ -61,21 +73,33 @@ void loop() {
   }
 }
 
-void initGPRS() {
+String sendCmdStr(String cmd, int dly = 1000) {
+  sim800.println(cmd);
+  delay(dly);
+  String res = "";
+  while (sim800.available()) {
+    char c = (char)sim800.read();
+    Serial.write(c);
+    res += c;
+  }
+  return res;
+}
+
+void sendCmd(String cmd) {
+  sendCmdStr(cmd, 1000);
+}
+
+bool initGPRS() {
   Serial.println("Initializing GPRS...");
   sendCmd("AT");
   sendCmd("AT+SAPBR=3,1,\"CONTYPE\",\"GPRS\"");
   sendCmd("AT+SAPBR=3,1,\"APN\",\"" + APN + "\"");
-  sendCmd("AT+SAPBR=1,1");
+  String res = sendCmdStr("AT+SAPBR=1,1", 3000);
+  return res.indexOf("OK") != -1 || res.indexOf("ERROR") != -1;
 }
 
 int getBatteryLevel() {
-  sim800.println("AT+CBC");
-  delay(500);
-  String res = "";
-  while (sim800.available()) {
-    res += (char)sim800.read();
-  }
+  String res = sendCmdStr("AT+CBC", 500);
   int index = res.indexOf(",");
   if (index != -1) {
     int end = res.indexOf(",", index + 1);
@@ -84,10 +108,14 @@ int getBatteryLevel() {
   return 0;
 }
 
-void sendToServer(float lat, float lng, int bat) {
+bool sendToServer(float lat, float lng, int bat) {
   Serial.println("Sending data to server...");
   
-  sendCmd("AT+HTTPINIT");
+  if (sendCmdStr("AT+HTTPINIT", 1000).indexOf("ERROR") != -1) {
+    sendCmd("AT+HTTPTERM");
+    return false;
+  }
+  
   sendCmd("AT+HTTPPARA=\"CID\",1");
   sendCmd("AT+HTTPSSL=1"); // Enable SSL for HTTPS
   
@@ -97,18 +125,17 @@ void sendToServer(float lat, float lng, int bat) {
   sim800.print(url);
   sim800.println("\"");
   delay(2000);
+  while(sim800.available()) Serial.write(sim800.read());
   
-  sendCmd("AT+HTTPACTION=0");
-  delay(5000);
+  String actionRes = sendCmdStr("AT+HTTPACTION=0", 5000);
   
   Serial.println("Data transmitted.");
   sendCmd("AT+HTTPTERM");
-}
-
-void sendCmd(String cmd) {
-  sim800.println(cmd);
-  delay(1000);
-  while (sim800.available()) {
-    Serial.write(sim800.read());
+  
+  // If AT+HTTPACTION fails or returns non-200, we treat it as failure but HTTPTERM was successfully called.
+  if (actionRes.indexOf(",60") != -1 || actionRes.indexOf("ERROR") != -1) {
+    return false;
   }
+  
+  return true;
 }
