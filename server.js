@@ -21,7 +21,7 @@ const fs = require('fs');
 if (process.env.FIREBASE_SERVICE_ACCOUNT) {
     try {
         let saData = process.env.FIREBASE_SERVICE_ACCOUNT.trim();
-        
+
         // Remove accidental wrapping quotes if present
         if (saData.startsWith('"') && saData.endsWith('"')) {
             saData = saData.substring(1, saData.length - 1).trim();
@@ -100,14 +100,23 @@ async function fetchWeather(lat, lng) {
 
 // Endpoint for Arduino/SIM800L to update location
 app.get('/api/update', async (req, res) => {
+    // Set CORS headers explicitly so Arduino HTTP GET works
+    res.header('Access-Control-Allow-Origin', '*');
+
     const { lat, lng, id, bat } = req.query;
-    
+
     if (!lat || !lng || !id) {
         return res.status(400).send('Missing lat/lng/id');
     }
 
     const latitude = parseFloat(lat);
     const longitude = parseFloat(lng);
+
+    // Validate coordinate ranges
+    if (isNaN(latitude) || isNaN(longitude) || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
+        return res.status(400).send('Invalid coordinates');
+    }
+
     const battery = parseInt(bat) || 0;
     const timestamp = new Date();
 
@@ -122,7 +131,7 @@ app.get('/api/update', async (req, res) => {
                 lat: latitude,
                 lng: longitude,
                 battery: battery,
-                lastUpdate: timestamp,
+                lastUpdate: admin.firestore.FieldValue.serverTimestamp(),
                 status: 'online'
             };
 
@@ -136,7 +145,7 @@ app.get('/api/update', async (req, res) => {
                 lat: latitude,
                 lng: longitude,
                 battery: battery,
-                timestamp: timestamp
+                timestamp: admin.firestore.FieldValue.serverTimestamp()
             });
 
             return res.status(200).send('OK');
@@ -152,7 +161,7 @@ app.get('/api/update', async (req, res) => {
 // Endpoint for frontend to fetch current location (Fallback/Old Polling)
 app.get('/api/location/:deviceId', async (req, res) => {
     const { deviceId } = req.params;
-    
+
     if (db) {
         try {
             const doc = await db.collection('devices').doc(deviceId).get();
@@ -164,7 +173,7 @@ app.get('/api/location/:deviceId', async (req, res) => {
             return res.status(500).json({ error: 'Database error' });
         }
     }
-    
+
     res.status(503).json({ error: 'Database not initialized' });
 });
 

@@ -68,4 +68,30 @@ Once the deployment is "Live", Render will give you a URL like `https://child-tr
 1.  Upload the updated `.ino` (with the Render URL) to your Arduino.
 2.  Open the **Serial Monitor** at 9600 baud.
 3.  Once the GPS gets a fix (green blinking light on NEO-6M), it will send data to Render.
-4.  Check your dashboard at your-render-url.com/main.html!
+4.  Check your dashboard at `your-render-url.com/main.html`!
+
+---
+
+## 5. Firestore Security Rules (Testing Mode)
+To allow the frontend to read and display data without complex authentication during testing, set your Firestore Rules in the Firebase Console:
+
+1.  Go to **Firestore Database** > **Rules**.
+2.  Paste this code (for testing only!):
+    ```javascript
+    rules_version = '2';
+    service cloud.firestore {
+      match /databases/{database}/documents {
+        match /{document=**} {
+          allow read, write: if true;
+        }
+      }
+    }
+    ```
+3.  Click **Publish**.
+
+---
+
+## 6. Troubleshooting: Render & HTTPS
+Render automatically redirects all `http://` traffic to `https://`. 
+- **The Issue**: Most SIM800L modules will not follow this redirect and will report a `301` or `302` error in the Serial Monitor.
+- **The Fix**: In `child_tracker.ino`, set `const bool USE_HTTPS = true;`. This enables `AT+HTTPSSL=1` which allows the module to connect directly to the HTTPS endpoint.

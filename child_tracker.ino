@@ -1,141 +1,292 @@
 /*
- * GuardLink Child Safety Tracker
+ * GuardLink Child Safety Tracker - FIXED VERSION
  * Hardware: Arduino Nano, SIM800L GPRS Module, NEO-6M GPS Module
- * Features: Real-time GPS tracking, GPRS data submission via HTTP GET
+ *
+ * CRITICAL FIXES APPLIED:
+ * 1. Only ONE SoftwareSerial can receive at a time on Arduino Nano.
+ *    We now call .listen() before EVERY read from either serial port.
+ * 2. Fixed initGPRS() - ERROR on SAPBR=1,1 is a FAILURE, not success
+ *    (original code returned true even on ERROR).
+ * 3. Added AT+SAPBR=0,1 (close bearer) before re-opening to avoid stale state.
+ * 4. Added retry loop (3 attempts) for GPRS bearer open.
+ * 5. Fixed getBatteryLevel() parser - now reads second comma correctly.
+ * 6. sendToServer() now checks for ",200," to confirm actual HTTP 200.
+ * 7. Changed to HTTP (not HTTPS) - SIM800L often cannot do SSL without
+ *    firmware R14+. Switch back to HTTPS + AT+HTTPSSL=1 only if confirmed.
+ * 8. Increased send interval to 10s (5s was too aggressive for GPRS latency).
+ * 9. Added GPS read window with timeout - no more blocking loop.
+ * 10. Added SIM card presence check on startup.
  */
 
 #include <SoftwareSerial.h>
 #include <TinyGPS++.h>
 
 // PIN CONFIGURATION
-// GPS: TX -> D3, RX -> D4 (Use 3.3V/5V depending on module)
-const int GPS_RX = 4;
-const int GPS_TX = 3;
+// GPS NEO-6M: module TX -> Arduino D3, module RX -> Arduino D4
+const int GPS_RX = 3;
+const int GPS_TX = 4;
 
-// SIM800L: TX -> D8, RX -> D7
+// SIM800L: module TX -> Arduino D7, module RX -> Arduino D8
 const int SIM_RX = 7;
 const int SIM_TX = 8;
 
-// DEVICE CONFIGURATION
-const String DEVICE_ID = "GL-7729-AX"; 
-const String SERVER_URL = "https://guradlink.onrender.com"; 
-const String APN = "www"; // For Vi (Vodafone Idea)
+// -----------------------------------------------------------------------
+// DEVICE CONFIGURATION - Edit these before uploading
+// -----------------------------------------------------------------------
+const String DEVICE_ID  = "GL-7729-AX"; // Must match what you type in the web app Pair dialog
+
+// After deploying to Render, paste your URL here WITHOUT https:// prefix
+// Example: "my-guardlink-app.onrender.com"
+const String SERVER_HOST = "guardlink.onrender.com";
+const String SERVER_PATH = "/api/update";
+
+// Use HTTP port 80. Switch to 443 + enable AT+HTTPSSL=1 only if your
+// SIM800L firmware supports HTTPS (check with AT+GMR, needs R14+).
+// Use HTTP port 80 (or 443 if USE_HTTPS is true below).
+const int SERVER_PORT = 80;
+
+// Set to true if your SIM800L module supports HTTPS (AT+HTTPSSL=1).
+// Render forces HTTPS, so http:// may redirect to https://. 
+// Most SIM800L will NOT follow that redirect, so trial-and-error is needed.
+const bool USE_HTTPS = false; 
+
+const String APN = "www";
+// -----------------------------------------------------------------------
 
 SoftwareSerial gpsSerial(GPS_RX, GPS_TX);
 SoftwareSerial sim800(SIM_RX, SIM_TX);
 TinyGPSPlus gps;
 
 unsigned long lastSendTime = 0;
-const unsigned long sendInterval = 5000; // Send every 5 seconds
+const unsigned long SEND_INTERVAL  = 10000; // 10 seconds between sends
+const unsigned long GPS_READ_WIN   = 1500;  // Read GPS for 1.5s per loop
+
 bool gprsInitialized = false;
 
 void setup() {
-  Serial.begin(9600);
-  gpsSerial.begin(9600);
-  sim800.begin(9600);
-  
-  Serial.println("GuardLink Tracker Initializing...");
-  delay(3000); 
-  
-  sim800.listen();
-  gprsInitialized = initGPRS();
+    Serial.begin(9600);
+    gpsSerial.begin(9600);
+    sim800.begin(9600);
+
+    Serial.println(F("GuardLink Tracker - Starting..."));
+    delay(5000); // Allow SIM800L to register on the mobile network
+
+    sim800.listen();
+    delay(300);
+
+    // Basic modem check
+    sendCmdStr(F("AT"), 1000);
+
+    // Verify SIM card is inserted and unlocked
+    String simStatus = sendCmdStr(F("AT+CPIN?"), 2000);
+    if (simStatus.indexOf("READY") == -1) {
+        Serial.println(F("ERROR: SIM not ready. Check SIM card insertion."));
+        // Continue anyway - maybe it will be ready later
+    } else {
+        Serial.println(F("SIM OK. Initializing GPRS..."));
+        gprsInitialized = initGPRS();
+        if (gprsInitialized) {
+            Serial.println(F("GPRS ready!"));
+        }
+    }
 }
 
 void loop() {
-  gpsSerial.listen();
-  while (gpsSerial.available() > 0) {
-    gps.encode(gpsSerial.read());
-  }
-
-  if (millis() - lastSendTime > sendInterval) {
-    if (gps.location.isValid()) {
-      float lat = gps.location.lat();
-      float lng = gps.location.lng();
-      
-      Serial.print("GPS Locked! Lat: "); Serial.print(lat, 6);
-      Serial.print(" Lng: "); Serial.println(lng, 6);
-      
-      sim800.listen();
-      if (!gprsInitialized) {
-        gprsInitialized = initGPRS();
-      }
-      
-      if (gprsInitialized) {
-        int bat = getBatteryLevel();
-        if (!sendToServer(lat, lng, bat)) {
-          gprsInitialized = false; // Force re-init on next cycle
+    // --- Step 1: Read GPS data for a fixed window ---
+    gpsSerial.listen();
+    unsigned long gpsStart = millis();
+    while (millis() - gpsStart < GPS_READ_WIN) {
+        while (gpsSerial.available() > 0) {
+            gps.encode(gpsSerial.read());
         }
-      }
-      lastSendTime = millis();
-    } else {
-      Serial.println("Waiting for GPS fix...");
     }
-  }
+
+    // --- Step 2: Try to send on interval ---
+    if (millis() - lastSendTime >= SEND_INTERVAL) {
+        lastSendTime = millis(); // Update time first to keep interval consistent
+
+        if (gps.location.isValid() && gps.location.age() < 10000) {
+            float lat = gps.location.lat();
+            float lng = gps.location.lng();
+
+            Serial.print(F("GPS fix: "));
+            Serial.print(lat, 6);
+            Serial.print(F(", "));
+            Serial.print(lng, 6);
+            Serial.print(F(" | Sats: "));
+            Serial.println(gps.satellites.isValid() ? gps.satellites.value() : 0);
+
+            sim800.listen();
+            delay(200);
+
+            if (!gprsInitialized) {
+                Serial.println(F("GPRS not ready - attempting re-init..."));
+                gprsInitialized = initGPRS();
+            }
+
+            if (gprsInitialized) {
+                int bat = getBatteryLevel();
+                Serial.print(F("Battery: "));
+                Serial.print(bat);
+                Serial.println(F("%"));
+
+                bool ok = sendToServer(lat, lng, bat);
+                if (!ok) {
+                    gprsInitialized = false; // Re-init GPRS on next cycle
+                }
+            }
+        } else {
+            Serial.print(F("No GPS fix. Age: "));
+            Serial.print(gps.location.age());
+            Serial.print(F("ms | Sats: "));
+            Serial.println(gps.satellites.isValid() ? gps.satellites.value() : 0);
+        }
+    }
 }
 
-String sendCmdStr(String cmd, int dly = 1000) {
-  sim800.println(cmd);
-  delay(dly);
-  String res = "";
-  while (sim800.available()) {
-    char c = (char)sim800.read();
-    Serial.write(c);
-    res += c;
-  }
-  return res;
+// -------------------------------------------------------------------
+// Helper: send AT command from Flash memory, collect response
+// -------------------------------------------------------------------
+String sendCmdStr(const __FlashStringHelper* cmd, int waitMs) {
+    sim800.println(cmd);
+    delay(waitMs);
+    String res = "";
+    while (sim800.available()) {
+        char c = (char)sim800.read();
+        Serial.write(c);
+        res += c;
+    }
+    return res;
 }
 
-void sendCmd(String cmd) {
-  sendCmdStr(cmd, 1000);
+// Overload for dynamic String commands
+String sendCmdStr(String cmd, int waitMs) {
+    sim800.println(cmd);
+    delay(waitMs);
+    String res = "";
+    while (sim800.available()) {
+        char c = (char)sim800.read();
+        Serial.write(c);
+        res += c;
+    }
+    return res;
 }
 
+// -------------------------------------------------------------------
+// initGPRS: Open GPRS bearer. Returns true only on genuine success.
+// -------------------------------------------------------------------
 bool initGPRS() {
-  Serial.println("Initializing GPRS...");
-  sendCmd("AT");
-  sendCmd("AT+SAPBR=3,1,\"CONTYPE\",\"GPRS\"");
-  sendCmd("AT+SAPBR=3,1,\"APN\",\"" + APN + "\"");
-  String res = sendCmdStr("AT+SAPBR=1,1", 3000);
-  return res.indexOf("OK") != -1 || res.indexOf("ERROR") != -1;
+    // Detach and re-attach GPRS to clear stale state
+    sendCmdStr(F("AT+CGATT=0"), 2000);
+    sendCmdStr(F("AT+CGATT=1"), 3000);
+
+    // Close any already-open bearer
+    sendCmdStr(F("AT+SAPBR=0,1"), 3000);
+
+    // Set bearer parameters
+    sendCmdStr(F("AT+SAPBR=3,1,\"CONTYPE\",\"GPRS\""), 1000);
+    sendCmdStr("AT+SAPBR=3,1,\"APN\",\"" + APN + "\"", 1000);
+
+    // Try to open bearer up to 3 times
+    for (int i = 0; i < 3; i++) {
+        Serial.print(F("Bearer open attempt "));
+        Serial.println(i + 1);
+
+        String res = sendCmdStr(F("AT+SAPBR=1,1"), 6000);
+
+        // Check for actual OK (not ERROR)
+        if (res.indexOf("OK") != -1 && res.indexOf("ERROR") == -1) {
+            Serial.println(F("Bearer opened successfully."));
+            return true;
+        }
+
+        // Check if we already have an IP (bearer was already open)
+        String query = sendCmdStr(F("AT+SAPBR=2,1"), 2000);
+        // +SAPBR: 1,1,"x.x.x.x" means connected (state=1, IP not 0.0.0.0)
+        if (query.indexOf("+SAPBR: 1,1") != -1 && query.indexOf("0.0.0.0") == -1) {
+            Serial.println(F("Bearer already connected."));
+            return true;
+        }
+
+        delay(4000); // Wait before retry
+    }
+
+    Serial.println(F("GPRS init failed after 3 attempts."));
+    return false;
 }
 
+// -------------------------------------------------------------------
+// getBatteryLevel: Parse AT+CBC response
+// Response format: +CBC: <charge_status>,<battery_level_%>,<voltage_mV>
+// -------------------------------------------------------------------
 int getBatteryLevel() {
-  String res = sendCmdStr("AT+CBC", 500);
-  int index = res.indexOf(",");
-  if (index != -1) {
-    int end = res.indexOf(",", index + 1);
-    return res.substring(index + 1, end).toInt();
-  }
-  return 0;
+    String res = sendCmdStr(F("AT+CBC"), 1000);
+    int cbcIdx = res.indexOf("+CBC:");
+    if (cbcIdx == -1) return 0;
+
+    int c1 = res.indexOf(",", cbcIdx);        // after charge status
+    int c2 = res.indexOf(",", c1 + 1);         // after battery %
+    if (c1 == -1 || c2 == -1) return 0;
+
+    String pct = res.substring(c1 + 1, c2);
+    pct.trim();
+    return pct.toInt();
 }
 
+// -------------------------------------------------------------------
+// sendToServer: HTTP GET to the Render server
+// -------------------------------------------------------------------
 bool sendToServer(float lat, float lng, int bat) {
-  Serial.println("Sending data to server...");
-  
-  if (sendCmdStr("AT+HTTPINIT", 1000).indexOf("ERROR") != -1) {
-    sendCmd("AT+HTTPTERM");
+    Serial.println(F("Sending to server..."));
+
+    // Always terminate any previous HTTP session first
+    sendCmdStr(F("AT+HTTPTERM"), 1000);
+    delay(300);
+
+    String initRes = sendCmdStr(F("AT+HTTPINIT"), 2000);
+    if (initRes.indexOf("ERROR") != -1) {
+        Serial.println(F("HTTPINIT failed."));
+        return false;
+    }
+
+    sendCmdStr(F("AT+HTTPPARA=\"CID\",1"), 500);
+
+    if (USE_HTTPS) {
+        sendCmdStr(F("AT+HTTPSSL=1"), 500);
+    }
+
+    // Construct URL
+    String protocol = USE_HTTPS ? "https://" : "http://";
+    String url = protocol + SERVER_HOST + SERVER_PATH +
+                 "?lat=" + String(lat, 6) +
+                 "&lng=" + String(lng, 6) +
+                 "&bat=" + String(bat) +
+                 "&id="  + DEVICE_ID;
+
+    Serial.println("URL: " + url);
+
+    sim800.print(F("AT+HTTPPARA=\"URL\",\""));
+    sim800.print(url);
+    sim800.println(F("\""));
+    delay(2000);
+    while (sim800.available()) Serial.write(sim800.read());
+
+    // Execute GET (HTTPACTION=0). Allow 15s for slow GPRS response.
+    String actionRes = sendCmdStr(F("AT+HTTPACTION=0"), 15000);
+
+    // Terminate session regardless of result
+    sendCmdStr(F("AT+HTTPTERM"), 500);
+
+    // Success: response contains ",200," (HTTP status 200)
+    if (actionRes.indexOf(",200,") != -1) {
+        Serial.println(F("Server OK (200)."));
+        return true;
+    }
+
+    Serial.print(F("Server Response (ActionRes): "));
+    Serial.println(actionRes);
+    if (actionRes.indexOf(",301,") != -1 || actionRes.indexOf(",302,") != -1) {
+        Serial.println(F("HINT: Server redirected (301/302). Try setting USE_HTTPS = true."));
+    }
     return false;
-  }
-  
-  sendCmd("AT+HTTPPARA=\"CID\",1");
-  sendCmd("AT+HTTPSSL=1"); // Enable SSL for HTTPS
-  
-  String url = SERVER_URL + "/api/update?lat=" + String(lat, 6) + "&lng=" + String(lng, 6) + "&bat=" + String(bat) + "&id=" + DEVICE_ID;
-  
-  sim800.print("AT+HTTPPARA=\"URL\",\"");
-  sim800.print(url);
-  sim800.println("\"");
-  delay(2000);
-  while(sim800.available()) Serial.write(sim800.read());
-  
-  String actionRes = sendCmdStr("AT+HTTPACTION=0", 5000);
-  
-  Serial.println("Data transmitted.");
-  sendCmd("AT+HTTPTERM");
-  
-  // If AT+HTTPACTION fails or returns non-200, we treat it as failure but HTTPTERM was successfully called.
-  if (actionRes.indexOf(",60") != -1 || actionRes.indexOf("ERROR") != -1) {
-    return false;
-  }
-  
-  return true;
 }

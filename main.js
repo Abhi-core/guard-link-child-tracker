@@ -1,6 +1,6 @@
 import { auth, db } from "./firebase-config.js";
 import { onAuthStateChanged, signOut, updateProfile } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
-import { collection, query, where, onSnapshot, orderBy, limit, doc, getDoc, setDoc, updateDoc, addDoc, getDocs } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
+import { collection, query, where, onSnapshot, orderBy, limit, doc, getDoc, setDoc, updateDoc, addDoc, getDocs, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
 
 // GLOBAL STATE
 let childName = localStorage.getItem('childName') || "Child";
@@ -42,13 +42,13 @@ onAuthStateChanged(auth, (user) => {
         parentName = user.displayName || 'Parent';
         const pNameInput = document.getElementById('parentNameInput');
         if (pNameInput) pNameInput.value = parentName;
-        
+
         const pEmailDisplay = document.getElementById('parentEmailDisplay');
         if (pEmailDisplay) pEmailDisplay.value = user.email;
-        
+
         const cNameInput = document.getElementById('childNameInput');
         if (cNameInput) cNameInput.value = childName;
-        
+
         updateUINames();
         checkConnectionState();
     }
@@ -63,10 +63,10 @@ const sidebarPairBtn = document.getElementById('sidebarPairBtn');
 const pairingModal = document.getElementById('pairingModal');
 const closePairingModal = document.getElementById('closePairingModal');
 
-const toggleSidebar = () => { 
+const toggleSidebar = () => {
     if (sidebar && overlay) {
-        sidebar.classList.toggle('open'); 
-        overlay.classList.toggle('show'); 
+        sidebar.classList.toggle('open');
+        overlay.classList.toggle('show');
     }
 };
 
@@ -103,9 +103,9 @@ function checkConnectionState() {
             badge.className = "status-badge glass-panel disconnected";
             badge.innerHTML = '<span class="live-dot"></span> NO DEVICE CONNECTED';
         }
-        if (mapLockOverlay) { 
-            mapLockOverlay.style.display = 'flex'; 
-            mapLockOverlay.style.opacity = '1'; 
+        if (mapLockOverlay) {
+            mapLockOverlay.style.display = 'flex';
+            mapLockOverlay.style.opacity = '1';
         }
         stopTracking();
     }
@@ -114,7 +114,7 @@ function checkConnectionState() {
 function updateUINames() {
     const childNameDisplay = document.getElementById('childNameDisplay');
     if (childNameDisplay) childNameDisplay.innerText = isDevicePaired ? childName : "None Linked";
-    
+
     const devHWID = document.getElementById('devHWID');
     if (devHWID && currentDeviceId) devHWID.innerText = currentDeviceId;
 
@@ -144,12 +144,12 @@ if (startPairingBtn) {
             // Check if device exists or create it
             const deviceRef = doc(db, "devices", devId);
             const docSnap = await getDoc(deviceRef);
-            
+
             if (!docSnap.exists()) {
                 // Initialize device in Firestore
                 await setDoc(deviceRef, {
                     id: devId,
-                    lastUpdate: new Date(),
+                    lastUpdate: serverTimestamp(),
                     owner: auth.currentUser.uid,
                     status: 'online',
                     lat: null,
@@ -230,13 +230,13 @@ function stopTracking() {
 function updateUIMarker(data) {
     const { lat, lng, lastUpdate, battery, weather } = data;
     if (lat === null || lng === null) return;
-    
+
     const newPos = [lat, lng];
     const now = Date.now();
-    
+
     if (document.getElementById('lat-val')) document.getElementById('lat-val').innerText = lat.toFixed(4);
     if (document.getElementById('lng-val')) document.getElementById('lng-val').innerText = lng.toFixed(4);
-    
+
     const ts = lastUpdate?.toDate ? lastUpdate.toDate() : new Date(lastUpdate);
     const lastUpdateStr = ts.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
     if (document.getElementById('last-update')) {
@@ -247,7 +247,7 @@ function updateUIMarker(data) {
     const diff = (now - ts.getTime()) / 1000; // seconds
     const statusEl = document.getElementById('hud-status');
     const devStatusEl = document.getElementById('devStatus');
-    
+
     // Sync cloud settings back to local UI if they changed
     if (data.childName && data.childName !== childName) {
         childName = data.childName;
@@ -256,12 +256,12 @@ function updateUIMarker(data) {
         const cInput = document.getElementById('childNameInput');
         if (cInput) cInput.value = childName;
     }
-    
+
     if (data.parentName) {
         const pInput = document.getElementById('parentNameInput');
         if (pInput) pInput.value = data.parentName;
     }
-    
+
     if (data.label) {
         const lInput = document.getElementById('devLabelInput');
         if (lInput) lInput.value = data.label;
@@ -304,16 +304,16 @@ function updateUIMarker(data) {
     // Smooth transition
     marker.setLatLng(newPos);
     liveMarker.setLatLng(newPos);
-    
-    if (pathCoordinates.length === 0 || 
-        (pathCoordinates[pathCoordinates.length-1][0] !== lat || pathCoordinates[pathCoordinates.length-1][1] !== lng)) {
+
+    if (pathCoordinates.length === 0 ||
+        (pathCoordinates[pathCoordinates.length - 1][0] !== lat || pathCoordinates[pathCoordinates.length - 1][1] !== lng)) {
         pathCoordinates.push(newPos);
         polyline.setLatLngs(pathCoordinates);
     }
 
     let speed = 0.0;
     if (lastPos && lastTime) {
-        const dist = marker.getLatLng().distanceTo(L.latLng(lastPos));
+        const dist = L.latLng(newPos).distanceTo(L.latLng(lastPos));
         speed = (dist / 1000) / ((now - lastTime) / 1000 / 3600 || 1);
     }
     if (document.getElementById('hud-speed')) document.getElementById('hud-speed').innerText = `${speed.toFixed(1)} km/h`;
@@ -324,7 +324,7 @@ function updateUIMarker(data) {
         if (document.getElementById('live-tracking-view').classList.contains('active')) liveMap.panTo(newPos);
         if (document.getElementById('dashboard-view').classList.contains('active')) map.panTo(newPos);
     }
-    
+
     lastPos = newPos; lastTime = now;
 }
 
@@ -333,11 +333,11 @@ async function loadHistory() {
     if (!currentDeviceId) return;
     const historyRef = collection(db, "devices", currentDeviceId, "history");
     const q = query(historyRef, orderBy("timestamp", "desc"), limit(20));
-    
+
     const querySnapshot = await getDocs(q);
     const tbody = document.getElementById('historyTableBody');
     if (!tbody) return;
-    
+
     tbody.innerHTML = '';
     querySnapshot.forEach((doc) => {
         const data = doc.data();
@@ -348,7 +348,7 @@ async function loadHistory() {
             <td>${data.lat.toFixed(4)}° N, ${data.lng.toFixed(4)}° E</td>
             <td>± 2.5m</td>
             <td><span style="color: var(--success); font-weight: 800;">Logged</span></td>
-            <td>Pathanamthitta</td>
+            <td>Device Log</td>
         `;
         tbody.appendChild(row);
     });
@@ -363,10 +363,10 @@ document.querySelectorAll('.nav-item').forEach(item => {
         const viewId = this.getAttribute('data-view');
         const targetView = document.getElementById(viewId);
         if (targetView) targetView.classList.add('active');
-        
+
         if (viewId === 'live-tracking-view') setTimeout(() => liveMap.invalidateSize(), 300);
         if (viewId === 'dashboard-view') setTimeout(() => map.invalidateSize(), 300);
-        
+
         const title = this.innerText.trim();
         document.getElementById('view-title').innerText = title === 'Dashboard' ? 'Real-Time Dashboard' : title;
         if (window.innerWidth <= 1024 && sidebar && sidebar.classList.contains('open')) toggleSidebar();
@@ -454,12 +454,12 @@ if (updateDevBtn) {
             showNotification("Error", "No device linked to update.", "error");
             return;
         }
-        
+
         const deviceRef = doc(db, "devices", currentDeviceId);
         const name = document.getElementById('childNameInput').value.trim();
         const parentNameValue = document.getElementById('parentNameInput').value.trim();
         const label = document.getElementById('devLabelInput').value.trim();
-        
+
         updateDevBtn.disabled = true;
         updateDevBtn.innerHTML = 'Saving... <i class="fas fa-spinner fa-spin"></i>';
 
@@ -468,7 +468,7 @@ if (updateDevBtn) {
                 childName: name,
                 parentName: parentNameValue,
                 label: label,
-                lastSettingsUpdate: new Date()
+                lastSettingsUpdate: serverTimestamp()
             });
 
             // Update local state
