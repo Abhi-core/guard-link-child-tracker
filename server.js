@@ -98,8 +98,44 @@ async function fetchWeather(lat, lng) {
     });
 }
 
+// Memory-based Rate Limiter by Device ID and IP Address
+const updateRateLimit = {};
+
+function rateLimiter(req, res, next) {
+    const { id } = req.query;
+    const ip = req.headers['x-forwarded-for'] || req.socket.remoteAddress;
+    const now = Date.now();
+
+    // 1. Rate limit by Device ID (Max 12 requests per minute)
+    if (id) {
+        if (!updateRateLimit[id]) {
+            updateRateLimit[id] = [];
+        }
+        updateRateLimit[id] = updateRateLimit[id].filter(t => now - t < 60000);
+        if (updateRateLimit[id].length >= 12) {
+            console.warn(`[RATE LIMIT EXCEEDED] Device ${id} from IP ${ip}`);
+            return res.status(429).send('Too Many Requests: Maximum of 12 updates per minute exceeded.');
+        }
+        updateRateLimit[id].push(now);
+    }
+
+    // 2. Rate limit by Client IP Address (Max 20 requests per minute)
+    const ipKey = `ip_${ip}`;
+    if (!updateRateLimit[ipKey]) {
+        updateRateLimit[ipKey] = [];
+    }
+    updateRateLimit[ipKey] = updateRateLimit[ipKey].filter(t => now - t < 60000);
+    if (updateRateLimit[ipKey].length >= 20) {
+        console.warn(`[RATE LIMIT EXCEEDED] IP ${ip}`);
+        return res.status(429).send('Too Many Requests: IP rate limit exceeded.');
+    }
+    updateRateLimit[ipKey].push(now);
+
+    next();
+}
+
 // Endpoint for Arduino/SIM800L to update location
-app.get('/api/update', async (req, res) => {
+app.get('/api/update', rateLimiter, async (req, res) => {
     // Set CORS headers explicitly so Arduino HTTP GET works
     res.header('Access-Control-Allow-Origin', '*');
 
@@ -118,7 +154,6 @@ app.get('/api/update', async (req, res) => {
     }
 
     const battery = parseInt(bat) || 0;
-    const timestamp = new Date();
 
     console.log(`Update from Device ${id}: ${lat}, ${lng}, Battery: ${battery}%`);
 
@@ -127,6 +162,8 @@ app.get('/api/update', async (req, res) => {
     if (db) {
         try {
             const deviceRef = db.collection('devices').doc(id);
+            const docSnap = await deviceRef.get();
+            
             const updateObj = {
                 lat: latitude,
                 lng: longitude,
@@ -134,6 +171,21 @@ app.get('/api/update', async (req, res) => {
                 lastUpdate: admin.firestore.FieldValue.serverTimestamp(),
                 status: 'online'
             };
+
+            if (!docSnap.exists) {
+                // Register as unclaimed discoverable device
+                updateObj.unclaimed = true;
+                updateObj.owner = null;
+                updateObj.id = id;
+            } else {
+                const docData = docSnap.data();
+                if (!docData.owner) {
+                    updateObj.unclaimed = true;
+                    updateObj.owner = null;
+                } else {
+                    updateObj.unclaimed = false;
+                }
+            }
 
             if (weatherData) {
                 updateObj.weather = weatherData;

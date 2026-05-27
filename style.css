@@ -1814,3 +1814,138 @@ nav a:hover::after {
         margin: 0 auto 2rem;
     }
 }
+
+/* PREMIUM GEOFENCING & BREACH ALARM STYLES */
+.switch {
+    position: relative;
+    display: inline-block;
+    width: 44px;
+    height: 24px;
+}
+
+.switch input {
+    opacity: 0;
+    width: 0;
+    height: 0;
+}
+
+.switch .slider {
+    position: absolute;
+    cursor: pointer;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background-color: rgba(100, 116, 139, 0.3);
+    transition: .3s;
+    border-radius: 24px;
+}
+
+.switch .slider:before {
+    position: absolute;
+    content: "";
+    height: 18px;
+    width: 18px;
+    left: 3px;
+    bottom: 3px;
+    background-color: white;
+    transition: .3s;
+    border-radius: 50%;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+}
+
+.switch input:checked + .slider {
+    background-color: var(--primary);
+}
+
+.switch input:checked + .slider:before {
+    transform: translateX(20px);
+}
+
+@keyframes flashRed {
+    from { background: rgba(239, 68, 68, 0.75); }
+    to { background: rgba(127, 29, 29, 0.95); }
+}
+
+@keyframes alertPulse {
+    0% { transform: scale(1); }
+    50% { transform: scale(1.15); filter: drop-shadow(0 0 20px #ef4444); }
+    100% { transform: scale(1); }
+}
+
+/* Discoverable devices list layout */
+.discoverable-list {
+    margin-top: 1rem;
+    max-height: 150px;
+    overflow-y: auto;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: rgba(0,0,0,0.05);
+}
+
+.discoverable-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.8rem 1rem;
+    border-bottom: 1px solid var(--border);
+    transition: 0.2s;
+}
+
+.discoverable-item:last-child {
+    border-bottom: none;
+}
+
+.discoverable-item:hover {
+    background: rgba(59, 130, 246, 0.1);
+}
+
+.discoverable-name {
+    font-weight: 700;
+    color: var(--text-main);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.discoverable-btn {
+    padding: 0.4rem 1rem;
+    border-radius: 8px;
+    font-size: 0.8rem;
+    font-weight: 700;
+    background: var(--primary);
+    color: white;
+    border: none;
+    cursor: pointer;
+    transition: 0.2s;
+}
+
+.discoverable-btn:hover {
+    background: #2563eb;
+    box-shadow: 0 4px 10px rgba(37, 99, 235, 0.3);
+}
+
+/* Camera scan viewport container */
+.camera-scanner-container {
+    width: 100%;
+    border-radius: 16px;
+    overflow: hidden;
+    margin-bottom: 1rem;
+    border: 2px dashed var(--primary);
+    background: black;
+    position: relative;
+}
+
+/* Safety Alerts Styles override */
+.safety-alert-card {
+    background: rgba(239, 68, 68, 0.08);
+    border-left: 4px solid #ef4444 !important;
+}
+
+.safety-alert-card.warning {
+    background: rgba(245, 158, 11, 0.08);
+    border-left: 4px solid #f59e0b !important;
+}
+
+.safety-alert-card.info {
+    background: rgba(59, 130, 246, 0.08);
+    border-left: 4px solid #3b82f6 !important;
+}
+

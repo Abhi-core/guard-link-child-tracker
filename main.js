@@ -12,6 +12,21 @@ let locationUnsubscribe = null;
 let lastPos = null;
 let lastTime = null;
 
+// PREMIUM GEOFENCE VARIABLES
+let geofenceCenter = null;      // [lat, lng]
+let geofenceRadius = 200;       // meters
+let geofenceEnabled = false;
+let geofenceCircleMap = null;   // Leaflet circle overlay on dashboard map
+let geofenceCircleLive = null;  // Leaflet circle overlay on live map
+
+// looping siren alarm state
+let audioCtx = null;
+let alarmOscillator = null;
+let alarmOscillator2 = null;
+let alarmGain = null;
+let isAlarmPlaying = false;
+let isAlarmMuted = false;
+
 // THEME LOGIC
 const themeToggle = document.getElementById('theme-toggle');
 const sidebarThemeToggle = document.getElementById('sidebar-theme-toggle');
@@ -86,6 +101,7 @@ window.addEventListener('click', (e) => { if (e.target === pairingModal) pairing
 function checkConnectionState() {
     const badge = document.querySelector('.status-badge');
     const mapLockOverlay = document.getElementById('mapLockOverlay');
+    const geofenceCard = document.getElementById("geofenceControlCard");
 
     if (isDevicePaired) {
         if (badge) {
@@ -96,6 +112,7 @@ function checkConnectionState() {
             mapLockOverlay.style.opacity = '0';
             setTimeout(() => { mapLockOverlay.style.display = 'none'; }, 500);
         }
+        if (geofenceCard) geofenceCard.style.display = "block";
         startTrackingFirestore();
         loadHistory();
     } else {
@@ -107,7 +124,9 @@ function checkConnectionState() {
             mapLockOverlay.style.display = 'flex';
             mapLockOverlay.style.opacity = '1';
         }
+        if (geofenceCard) geofenceCard.style.display = "none";
         stopTracking();
+        stopSirenAlarm();
     }
 }
 
@@ -123,7 +142,7 @@ function updateUINames() {
     }
 }
 
-// DEVICE PAIRING LOGIC (Real Firestore Implementation)
+// DEVICE PAIRING LOGIC (Modularized Wireless Sync Implementation)
 const startPairingBtn = document.getElementById('startPairingBtn');
 const deviceIdInput = document.getElementById('deviceIdInput');
 const pairingStatus = document.getElementById('pairingStatus');
@@ -138,43 +157,54 @@ if (startPairingBtn) {
 
         startPairingBtn.disabled = true;
         startPairingBtn.innerHTML = 'Linking... <i class="fas fa-spinner fa-spin"></i>';
-        showPairingStatus("Registering device on cloud...", "var(--primary)");
-
-        try {
-            // Check if device exists or create it
-            const deviceRef = doc(db, "devices", devId);
-            const docSnap = await getDoc(deviceRef);
-
-            if (!docSnap.exists()) {
-                // Initialize device in Firestore
-                await setDoc(deviceRef, {
-                    id: devId,
-                    lastUpdate: serverTimestamp(),
-                    owner: auth.currentUser.uid,
-                    status: 'online',
-                    lat: null,
-                    lng: null
-                });
-            }
-
-            showPairingStatus(`<i class="fas fa-check-circle"></i> Device ${devId} Paired Successfully!`, "#10b981");
-            localStorage.setItem('pairedDevice', devId);
-            isDevicePaired = true;
-            currentDeviceId = devId;
-
-            setTimeout(() => {
-                pairingModal.classList.remove('show');
-                checkConnectionState();
-                updateUINames();
-            }, 1500);
-        } catch (error) {
-            console.error("Pairing error:", error);
-            showPairingStatus(`<i class="fas fa-times-circle"></i> Connection failed.`, "#f43f5e");
-        } finally {
-            startPairingBtn.disabled = false;
-            startPairingBtn.innerText = 'Link Device';
-        }
+        await pairDevice(devId);
+        startPairingBtn.disabled = false;
+        startPairingBtn.innerText = 'Link Device';
     });
+}
+
+async function pairDevice(devId) {
+    showPairingStatus(`Registering device ${devId} wirelessly...`, "var(--primary)");
+    try {
+        const deviceRef = doc(db, "devices", devId);
+        const docSnap = await getDoc(deviceRef);
+        const parentUid = auth.currentUser ? auth.currentUser.uid : "unauthenticated";
+
+        if (!docSnap.exists()) {
+            await setDoc(deviceRef, {
+                id: devId,
+                lastUpdate: serverTimestamp(),
+                owner: parentUid,
+                unclaimed: false,
+                status: 'online',
+                lat: null,
+                lng: null
+            });
+        } else {
+            await updateDoc(deviceRef, {
+                owner: parentUid,
+                unclaimed: false,
+                lastUpdate: serverTimestamp()
+            });
+        }
+
+        showPairingStatus(`<i class="fas fa-check-circle"></i> Device ${devId} Linked Successfully!`, "#10b981");
+        localStorage.setItem('pairedDevice', devId);
+        isDevicePaired = true;
+        currentDeviceId = devId;
+
+        // Turn off camera QR scanner if actively running
+        stopQrCamera();
+
+        setTimeout(() => {
+            pairingModal.classList.remove('show');
+            checkConnectionState();
+            updateUINames();
+        }, 1500);
+    } catch (error) {
+        console.error("Pairing error:", error);
+        showPairingStatus(`<i class="fas fa-times-circle"></i> Wireless link failed.`, "#f43f5e");
+    }
 }
 
 function showPairingStatus(msg, color) {
@@ -231,11 +261,20 @@ function updateUIMarker(data) {
     const { lat, lng, lastUpdate, battery, weather } = data;
     if (lat === null || lng === null) return;
 
-    const newPos = [lat, lng];
+    // --- GPS DRIFT FILTERING ---
+    // Smooth out coordinate noise when child is stationary (drifts less than 3 meters)
+    let newPos = [lat, lng];
+    if (lastPos) {
+        const driftDist = L.latLng(newPos).distanceTo(L.latLng(lastPos));
+        if (driftDist < 3.0) {
+            newPos = lastPos;
+        }
+    }
+
     const now = Date.now();
 
-    if (document.getElementById('lat-val')) document.getElementById('lat-val').innerText = lat.toFixed(4);
-    if (document.getElementById('lng-val')) document.getElementById('lng-val').innerText = lng.toFixed(4);
+    if (document.getElementById('lat-val')) document.getElementById('lat-val').innerText = newPos[0].toFixed(4);
+    if (document.getElementById('lng-val')) document.getElementById('lng-val').innerText = newPos[1].toFixed(4);
 
     const ts = lastUpdate?.toDate ? lastUpdate.toDate() : new Date(lastUpdate);
     const lastUpdateStr = ts.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -243,12 +282,80 @@ function updateUIMarker(data) {
         document.getElementById('last-update').innerText = lastUpdateStr;
     }
 
-    // Status Check (Live vs Delayed)
-    const diff = (now - ts.getTime()) / 1000; // seconds
+    // Sync geofence safe zone configurations from the cloud
+    syncGeofenceFromCloud(data);
+
+    // Time difference (seconds) since last cellular broadcast
+    const timeDiff = (now - ts.getTime()) / 1000;
+
+    // Calculate speed (km/h)
+    let speed = 0.0;
+    if (lastPos && lastTime) {
+        const dist = L.latLng(newPos).distanceTo(L.latLng(lastPos));
+        speed = (dist / 1000) / ((now - lastTime) / 1000 / 3600 || 1);
+    }
+    // Prevent unrealistic speed jumps from GPS jumps
+    if (speed > 180.0) speed = 0.0;
+    if (document.getElementById('hud-speed')) document.getElementById('hud-speed').innerText = `${speed.toFixed(1)} km/h`;
+
+    // --- REAL-TIME ACTIVE GEOFENCE BREACH CHECKS & AUDIBLE ALARMS ---
+    let geofenceBreached = false;
+    let currentDistance = 0.0;
+    if (geofenceEnabled && geofenceCenter) {
+        currentDistance = L.latLng(newPos).distanceTo(L.latLng(geofenceCenter));
+        if (currentDistance > geofenceRadius) {
+            geofenceBreached = true;
+            if (!isAlarmMuted) {
+                startSirenAlarm();
+                const overlay = document.getElementById("breachAlarmOverlay");
+                const overlayMsg = document.getElementById("breachAlarmMsg");
+                if (overlay) overlay.style.display = "flex";
+                if (overlayMsg) overlayMsg.innerText = `Warning! ${childName} is currently ${Math.round(currentDistance)} meters away (Safe boundary: ${geofenceRadius}m)!`;
+            }
+        } else {
+            // Child is back inside boundary, reset mute and close alarm
+            isAlarmMuted = false;
+            stopSirenAlarm();
+            const overlay = document.getElementById("breachAlarmOverlay");
+            if (overlay) overlay.style.display = "none";
+        }
+    }
+
+    // Render Dynamic Safety Alerts List
+    updateSafetyAlertsUI(battery || 0, timeDiff, geofenceBreached, currentDistance);
+
+    // --- TELEMETRY TRI-STATE ENGING LOGIC ---
     const statusEl = document.getElementById('hud-status');
     const devStatusEl = document.getElementById('devStatus');
 
-    // Sync cloud settings back to local UI if they changed
+    let childStatus = "Stationary";
+    let childStatusColor = "var(--primary)";
+
+    if (timeDiff > 60) {
+        childStatus = "Offline/Delayed";
+        childStatusColor = "var(--warning)";
+    } else if (speed >= 1.5) {
+        childStatus = "Moving";
+        childStatusColor = "var(--success)";
+    }
+
+    if (statusEl) {
+        statusEl.innerText = childStatus === "Offline/Delayed" ? "Delayed" : childStatus;
+        statusEl.style.color = childStatusColor;
+        
+        // Add visual pulse effect if actively moving
+        if (childStatus === "Moving") {
+            statusEl.classList.add("pulse-text");
+        } else {
+            statusEl.classList.remove("pulse-text");
+        }
+    }
+    if (devStatusEl) {
+        devStatusEl.innerText = childStatus;
+        devStatusEl.style.color = childStatusColor;
+    }
+
+    // Sync cloud profile settings back to local UI if they changed
     if (data.childName && data.childName !== childName) {
         childName = data.childName;
         localStorage.setItem('childName', childName);
@@ -267,21 +374,7 @@ function updateUIMarker(data) {
         if (lInput) lInput.value = data.label;
     }
 
-    if (statusEl) {
-        if (diff > 45) { // Increased threshold to 45s for stability
-            statusEl.innerText = "Delayed";
-            statusEl.style.color = "var(--warning)";
-        } else {
-            statusEl.innerText = "Active";
-            statusEl.style.color = "var(--success)";
-        }
-    }
-    if (devStatusEl) {
-        devStatusEl.innerText = diff > 45 ? "Offline/Delayed" : "Online";
-        devStatusEl.style.color = diff > 45 ? "var(--warning)" : "var(--success)";
-    }
-
-    // Update Battery
+    // Update Battery UI
     if (battery !== undefined) {
         const batVal = document.getElementById('batteryVal');
         const batIcon = document.getElementById('batteryIcon');
@@ -293,7 +386,7 @@ function updateUIMarker(data) {
         }
     }
 
-    // Update Weather
+    // Update Weather UI
     if (weather) {
         if (document.getElementById('weather-temp-display')) document.getElementById('weather-temp-display').innerText = `${weather.temp} °C`;
         if (document.getElementById('weather-humidity')) document.getElementById('weather-humidity').innerText = `${weather.humidity}%`;
@@ -301,22 +394,15 @@ function updateUIMarker(data) {
         if (document.getElementById('weather-loc-display')) document.getElementById('weather-loc-display').innerText = "Live Location";
     }
 
-    // Smooth transition
+    // Smooth transition Leaflet markers
     marker.setLatLng(newPos);
     liveMarker.setLatLng(newPos);
 
     if (pathCoordinates.length === 0 ||
-        (pathCoordinates[pathCoordinates.length - 1][0] !== lat || pathCoordinates[pathCoordinates.length - 1][1] !== lng)) {
+        (pathCoordinates[pathCoordinates.length - 1][0] !== newPos[0] || pathCoordinates[pathCoordinates.length - 1][1] !== newPos[1])) {
         pathCoordinates.push(newPos);
         polyline.setLatLngs(pathCoordinates);
     }
-
-    let speed = 0.0;
-    if (lastPos && lastTime) {
-        const dist = L.latLng(newPos).distanceTo(L.latLng(lastPos));
-        speed = (dist / 1000) / ((now - lastTime) / 1000 / 3600 || 1);
-    }
-    if (document.getElementById('hud-speed')) document.getElementById('hud-speed').innerText = `${speed.toFixed(1)} km/h`;
 
     // Auto-Follow Logic
     const followChild = document.getElementById('followChild');
@@ -488,12 +574,451 @@ if (updateDevBtn) {
     });
 }
 
+// PREMIUM GEOFENCE MAP UI CONTROLLERS
+function initGeofenceMapUI() {
+    const enableCheckbox = document.getElementById("geofenceEnable");
+    const radiusSlider = document.getElementById("geofenceRadiusSlider");
+    const radiusVal = document.getElementById("geofenceRadiusVal");
+    const setupSection = document.getElementById("geofenceSetupSection");
+    const setCenterBtn = document.getElementById("setGeofenceCenterBtn");
+    const clearBtn = document.getElementById("clearGeofenceBtn");
+
+    if (!enableCheckbox) return;
+
+    enableCheckbox.addEventListener("change", async (e) => {
+        geofenceEnabled = e.target.checked;
+        setupSection.style.display = geofenceEnabled ? "flex" : "none";
+        
+        if (geofenceEnabled) {
+            if (!geofenceCenter && lastPos) {
+                geofenceCenter = lastPos;
+            }
+            updateGeofenceMapOverlays();
+            showNotification("Geofence Mode Active", "Double click on either map to place your safe zone center coordinate.");
+        } else {
+            removeGeofenceMapOverlays();
+            stopSirenAlarm();
+            const overlay = document.getElementById("breachAlarmOverlay");
+            if (overlay) overlay.style.display = "none";
+        }
+        await saveGeofenceToCloud();
+    });
+
+    radiusSlider.addEventListener("input", (e) => {
+        geofenceRadius = parseInt(e.target.value);
+        radiusVal.innerText = `${geofenceRadius} meters`;
+        updateGeofenceMapOverlays();
+    });
+    
+    radiusSlider.addEventListener("change", async () => {
+        await saveGeofenceToCloud();
+    });
+
+    setCenterBtn.addEventListener("click", async () => {
+        if (lastPos) {
+            geofenceCenter = lastPos;
+            updateGeofenceMapOverlays();
+            await saveGeofenceToCloud();
+            showNotification("Center Aligned", "Safe zone home aligned to child's latest telemetry coordinates.");
+        } else {
+            showNotification("Error", "No tracking GPS fix established yet.", "error");
+        }
+    });
+
+    clearBtn.addEventListener("click", async () => {
+        geofenceCenter = null;
+        removeGeofenceMapOverlays();
+        enableCheckbox.checked = false;
+        setupSection.style.display = "none";
+        geofenceEnabled = false;
+        stopSirenAlarm();
+        const overlay = document.getElementById("breachAlarmOverlay");
+        if (overlay) overlay.style.display = "none";
+        await saveGeofenceToCloud();
+        showNotification("Geofence Cleared", "Safe zone radius and coordinates wiped.");
+    });
+
+    map.on('dblclick', async (e) => {
+        if (geofenceEnabled) {
+            geofenceCenter = [e.latlng.lat, e.latlng.lng];
+            updateGeofenceMapOverlays();
+            await saveGeofenceToCloud();
+            showNotification("Safe Center Placed", `Zone center set on dashboard map coordinates.`);
+        }
+    });
+
+    liveMap.on('dblclick', async (e) => {
+        if (geofenceEnabled) {
+            geofenceCenter = [e.latlng.lat, e.latlng.lng];
+            updateGeofenceMapOverlays();
+            await saveGeofenceToCloud();
+            showNotification("Safe Center Placed", `Zone center set on live map coordinates.`);
+        }
+    });
+}
+
+function updateGeofenceMapOverlays() {
+    if (!geofenceCenter) return;
+
+    const options = {
+        color: '#ef4444',
+        fillColor: '#ef4444',
+        fillOpacity: 0.1,
+        weight: 1.5,
+        dashArray: '6, 12'
+    };
+
+    if (geofenceCircleMap) {
+        geofenceCircleMap.setLatLng(geofenceCenter);
+        geofenceCircleMap.setRadius(geofenceRadius);
+    } else {
+        geofenceCircleMap = L.circle(geofenceCenter, geofenceRadius, options).addTo(map);
+    }
+
+    if (geofenceCircleLive) {
+        geofenceCircleLive.setLatLng(geofenceCenter);
+        geofenceCircleLive.setRadius(geofenceRadius);
+    } else {
+        geofenceCircleLive = L.circle(geofenceCenter, geofenceRadius, options).addTo(liveMap);
+    }
+}
+
+function removeGeofenceMapOverlays() {
+    if (geofenceCircleMap) {
+        map.removeLayer(geofenceCircleMap);
+        geofenceCircleMap = null;
+    }
+    if (geofenceCircleLive) {
+        liveMap.removeLayer(geofenceCircleLive);
+        geofenceCircleLive = null;
+    }
+}
+
+async function saveGeofenceToCloud() {
+    if (!currentDeviceId) return;
+    try {
+        const deviceRef = doc(db, "devices", currentDeviceId);
+        await updateDoc(deviceRef, {
+            geofenceEnabled,
+            geofenceRadius,
+            geofenceLat: geofenceCenter ? geofenceCenter[0] : null,
+            geofenceLng: geofenceCenter ? geofenceCenter[1] : null
+        });
+    } catch (e) {
+        console.error("Geofence sync failed:", e);
+    }
+}
+
+function syncGeofenceFromCloud(data) {
+    if (data.geofenceEnabled !== undefined) {
+        geofenceEnabled = data.geofenceEnabled;
+        const enableCheckbox = document.getElementById("geofenceEnable");
+        const setupSection = document.getElementById("geofenceSetupSection");
+        if (enableCheckbox) enableCheckbox.checked = geofenceEnabled;
+        if (setupSection) setupSection.style.display = geofenceEnabled ? "flex" : "none";
+    }
+
+    if (data.geofenceRadius !== undefined) {
+        geofenceRadius = data.geofenceRadius;
+        const radiusSlider = document.getElementById("geofenceRadiusSlider");
+        const radiusVal = document.getElementById("geofenceRadiusVal");
+        if (radiusSlider) radiusSlider.value = geofenceRadius;
+        if (radiusVal) radiusVal.innerText = `${geofenceRadius} meters`;
+    }
+
+    if (data.geofenceLat && data.geofenceLng) {
+        geofenceCenter = [data.geofenceLat, data.geofenceLng];
+        if (geofenceEnabled) {
+            updateGeofenceMapOverlays();
+        }
+    } else {
+        geofenceCenter = null;
+        removeGeofenceMapOverlays();
+    }
+}
+
+// SIREN ALARM WEB AUDIO ENGINE
+function startSirenAlarm() {
+    if (isAlarmMuted || isAlarmPlaying) return;
+    try {
+        if (!audioCtx) {
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === 'suspended') {
+            audioCtx.resume();
+        }
+
+        alarmGain = audioCtx.createGain();
+        alarmGain.gain.setValueAtTime(0.4, audioCtx.currentTime);
+        alarmGain.connect(audioCtx.destination);
+
+        alarmOscillator = audioCtx.createOscillator();
+        alarmOscillator.type = 'sawtooth';
+        alarmOscillator.frequency.setValueAtTime(600, audioCtx.currentTime);
+
+        alarmOscillator2 = audioCtx.createOscillator();
+        alarmOscillator2.type = 'sine';
+        alarmOscillator2.frequency.setValueAtTime(4, audioCtx.currentTime); // Siren LFO rate
+
+        const lfoGain = audioCtx.createGain();
+        lfoGain.gain.setValueAtTime(280, audioCtx.currentTime); // Oscillation swing width
+
+        alarmOscillator2.connect(lfoGain);
+        lfoGain.connect(alarmOscillator.frequency);
+
+        alarmOscillator.connect(alarmGain);
+
+        alarmOscillator.start();
+        alarmOscillator2.start();
+        isAlarmPlaying = true;
+        console.log("Audio emergency siren synthesizer launched.");
+    } catch (e) {
+        console.error("Audio LFO generation failed:", e);
+    }
+}
+
+function stopSirenAlarm() {
+    if (!isAlarmPlaying) return;
+    try {
+        if (alarmOscillator) {
+            alarmOscillator.stop();
+            alarmOscillator.disconnect();
+            alarmOscillator = null;
+        }
+        if (alarmOscillator2) {
+            alarmOscillator2.stop();
+            alarmOscillator2.disconnect();
+            alarmOscillator2 = null;
+        }
+        if (alarmGain) {
+            alarmGain.disconnect();
+            alarmGain = null;
+        }
+        isAlarmPlaying = false;
+        console.log("Siren audio loop dismissed.");
+    } catch (e) {
+        console.error("Error shutting down audio oscillators:", e);
+    }
+}
+
+// NATIVE WIRELESS QR SCANNER Integration
+let html5QrcodeScanner = null;
+
+function initQrCodeScanner() {
+    const toggleBtn = document.getElementById("toggleQrScanBtn");
+    const readerDiv = document.getElementById("qrScannerReader");
+
+    if (!toggleBtn) return;
+
+    toggleBtn.addEventListener("click", () => {
+        if (readerDiv.style.display === "none") {
+            readerDiv.style.display = "block";
+            toggleBtn.innerHTML = '<span><i class="fas fa-video-slash"></i> Terminate Scanner</span>';
+            startQrCamera();
+        } else {
+            stopQrCamera();
+        }
+    });
+}
+
+function startQrCamera() {
+    const readerDiv = document.getElementById("qrScannerReader");
+    readerDiv.innerHTML = "";
+    
+    html5QrcodeScanner = new Html5Qrcode("qrScannerReader");
+    const config = { fps: 12, qrbox: { width: 180, height: 180 } };
+    
+    html5QrcodeScanner.start(
+        { facingMode: "environment" },
+        config,
+        async (decodedText) => {
+            console.log("Mobile barcode scan matches ID:", decodedText);
+            stopQrCamera();
+            
+            const deviceIdInput = document.getElementById("deviceIdInput");
+            if (deviceIdInput) {
+                deviceIdInput.value = decodedText;
+            }
+            showNotification("QR Decoded", `Syncing and claim request initiated for ${decodedText}...`);
+            await pairDevice(decodedText);
+        },
+        (errorMessage) => {
+            // Keep scan failures silent to avoid logging frame match misses
+        }
+    ).catch(err => {
+        console.error("QR viewport initialization failed:", err);
+        showPairingStatus(`<i class="fas fa-exclamation-triangle"></i> Access to mobile camera denied or unavailable.`, "#f43f5e");
+        stopQrCamera();
+    });
+}
+
+function stopQrCamera() {
+    const toggleBtn = document.getElementById("toggleQrScanBtn");
+    const readerDiv = document.getElementById("qrScannerReader");
+    
+    if (html5QrcodeScanner) {
+        if (html5QrcodeScanner.isScanning) {
+            html5QrcodeScanner.stop().then(() => {
+                html5QrcodeScanner = null;
+                readerDiv.style.display = "none";
+                if (toggleBtn) toggleBtn.innerHTML = '<span><i class="fas fa-qrcode"></i> Scan Device QR Code</span>';
+            }).catch(e => console.error("Error shutting down HTML5 Scanner:", e));
+        } else {
+            readerDiv.style.display = "none";
+            if (toggleBtn) toggleBtn.innerHTML = '<span><i class="fas fa-qrcode"></i> Scan Device QR Code</span>';
+        }
+    }
+}
+
+// BIND UNCLAIMED ACTIVE DISCOVERY SNAPHOTS
+function bindDiscoverableList() {
+    const listContainer = document.getElementById("discoverableList");
+    if (!listContainer) return;
+
+    const unclaimedQuery = query(collection(db, "devices"), where("unclaimed", "==", true));
+    
+    onSnapshot(unclaimedQuery, (snapshot) => {
+        if (snapshot.empty) {
+            listContainer.innerHTML = `
+                <div style="padding: 1.2rem; text-align: center; font-size: 0.85rem; color: var(--text-muted);">
+                    <i class="fas fa-tower-broadcast" style="color: var(--text-muted); margin-bottom: 8px; display: block; font-size: 1.5rem; animation: pulse 2s infinite;"></i>
+                    No broadcasting transmitters found nearby. Verify cellular signal and APN config to pair.
+                </div>
+            `;
+            return;
+        }
+
+        listContainer.innerHTML = "";
+        snapshot.forEach(docSnapshot => {
+            const deviceData = docSnapshot.data();
+            const lastActive = deviceData.lastUpdate?.toDate ? deviceData.lastUpdate.toDate() : new Date();
+            const timeDiff = Math.round((Date.now() - lastActive.getTime()) / 1000);
+            
+            // Limit discovery list to transmitters broadcasting in the last 5 minutes
+            if (timeDiff > 300) return;
+
+            const devItem = document.createElement("div");
+            devItem.className = "discoverable-item";
+            devItem.innerHTML = `
+                <div class="discoverable-name">
+                    <i class="fas fa-wifi" style="color: var(--success); animation: pulse 1.5s infinite;"></i>
+                    <div>
+                        <span style="font-weight: 800;">${deviceData.id}</span>
+                        <span style="font-size: 0.75rem; color: var(--text-muted); display: block;">Seen ${timeDiff}s ago</span>
+                    </div>
+                </div>
+                <button class="discoverable-btn" data-id="${deviceData.id}">Pair Tracker</button>
+            `;
+            listContainer.appendChild(devItem);
+        });
+
+        if (listContainer.children.length === 0) {
+            listContainer.innerHTML = `
+                <div style="padding: 1.2rem; text-align: center; font-size: 0.85rem; color: var(--text-muted);">
+                    Scanning for discoverable active transmitters...
+                </div>
+            `;
+        }
+
+        listContainer.querySelectorAll(".discoverable-btn").forEach(btn => {
+            btn.addEventListener("click", async (e) => {
+                const idToPair = e.target.getAttribute("data-id");
+                e.target.disabled = true;
+                e.target.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
+                await pairDevice(idToPair);
+            });
+        });
+    });
+}
+
+// DYNAMIC SAFETY ALERTS LIST GENERATOR
+function updateSafetyAlertsUI(battery, timeDiff, geofenceBreached, distance) {
+    const container = document.getElementById("alertsContainer");
+    if (!container) return;
+
+    let alertsHTML = "";
+
+    if (!isDevicePaired) {
+        container.innerHTML = `<div class="alert-item" style="opacity: 0.5;"><p>Link your hardware device to active safety features.</p></div>`;
+        return;
+    }
+
+    // 1. Geofence Breach Active Notification
+    if (geofenceEnabled && geofenceCenter && geofenceBreached) {
+        alertsHTML += `
+            <div class="alert-item safety-alert-card" style="border-left-color: #ef4444 !important; background: rgba(239, 68, 68, 0.05);">
+                <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 6px;">
+                    <h5 style="color: #ef4444; font-weight: 800; margin: 0; font-size: 0.95rem;"><i class="fas fa-triangle-exclamation"></i> Safe Zone Breach!</h5>
+                    <span style="font-size: 0.7rem; color: white; background: #ef4444; font-weight: 800; padding: 2px 6px; border-radius: 4px;">CRITICAL</span>
+                </div>
+                <p style="font-size: 0.85rem; color: var(--text-main); margin-bottom: 4px; line-height: 1.4;">${childName} has breached the Geofence boundary!</p>
+                <span style="font-size: 0.75rem; color: var(--text-muted); font-weight: 600;">Current Distance: ${Math.round(distance)}m (Safe radius limit: ${geofenceRadius}m)</span>
+            </div>
+        `;
+    }
+
+    // 2. Low Battery Active Notification
+    if (battery < 20) {
+        alertsHTML += `
+            <div class="alert-item safety-alert-card warning" style="border-left-color: #f59e0b !important; background: rgba(245, 158, 11, 0.05);">
+                <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 6px;">
+                    <h5 style="color: #f59e0b; font-weight: 800; margin: 0; font-size: 0.95rem;"><i class="fas fa-battery-quarter"></i> Low Battery Alert</h5>
+                    <span style="font-size: 0.7rem; color: white; background: #f59e0b; font-weight: 800; padding: 2px 6px; border-radius: 4px;">WARNING</span>
+                </div>
+                <p style="font-size: 0.85rem; color: var(--text-main); margin: 0; line-height: 1.4;">Tracker battery charge has dropped to ${battery}%. Please plug in to ensure uninterrupted logging.</p>
+            </div>
+        `;
+    }
+
+    // 3. Delayed Broadcast Connection Alert
+    if (timeDiff > 60) {
+        alertsHTML += `
+            <div class="alert-item safety-alert-card warning" style="border-left-color: #f59e0b !important; background: rgba(245, 158, 11, 0.05);">
+                <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 6px;">
+                    <h5 style="color: #f59e0b; font-weight: 800; margin: 0; font-size: 0.95rem;"><i class="fas fa-signal-lines-slash"></i> Transmission Delay</h5>
+                    <span style="font-size: 0.7rem; color: white; background: #f59e0b; font-weight: 800; padding: 2px 6px; border-radius: 4px;">DELAYED</span>
+                </div>
+                <p style="font-size: 0.85rem; color: var(--text-main); margin: 0; line-height: 1.4;">No cellular update received for ${Math.round(timeDiff)} seconds. The device might be out of range or powered off.</p>
+            </div>
+        `;
+    }
+
+    // Standard All Clear Secured Card
+    if (alertsHTML === "") {
+        alertsHTML = `
+            <div class="alert-item" style="border-left-color: var(--success); background: rgba(16, 185, 129, 0.05); padding: 1.2rem;">
+                <h5 style="color: var(--success); font-weight: 800; margin-bottom: 6px; font-size: 0.95rem;"><i class="fas fa-circle-check"></i> Shield Protected</h5>
+                <p style="font-size: 0.85rem; color: var(--text-muted); margin: 0; line-height: 1.4;">Wireless link is stable. Geofence boundaries active. Telemetry checks are normal.</p>
+            </div>
+        `;
+    }
+
+    container.innerHTML = alertsHTML;
+}
+
 window.addEventListener('load', () => {
     const preloader = document.getElementById('preloader');
     if (preloader) {
         setTimeout(() => {
             preloader.classList.add('hidden');
         }, 1000);
+    }
+
+    // Initialize premium mobile wireless and geofencing engines
+    initGeofenceMapUI();
+    initQrCodeScanner();
+    bindDiscoverableList();
+
+    // Breach alarm mute controller
+    const muteBtn = document.getElementById("muteAlarmBtn");
+    if (muteBtn) {
+        muteBtn.addEventListener("click", () => {
+            isAlarmMuted = true;
+            stopSirenAlarm();
+            const overlay = document.getElementById("breachAlarmOverlay");
+            if (overlay) overlay.style.display = "none";
+            showNotification("Siren Silenced", "Alarm muted. Check child coordinates immediately!", "warning");
+        });
     }
 });
 

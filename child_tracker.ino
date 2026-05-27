@@ -30,6 +30,11 @@ const int GPS_TX = 4;
 const int SIM_RX = 7;
 const int SIM_TX = 8;
 
+// OPTIONAL HARDWARE RESET PIN
+// Set ENABLE_HW_RST to true if you connect SIM800L RST pin to Arduino D9.
+const bool ENABLE_HW_RST = false; 
+const int SIM_RST = 9;
+
 // -----------------------------------------------------------------------
 // DEVICE CONFIGURATION - Edit these before uploading
 // -----------------------------------------------------------------------
@@ -67,6 +72,11 @@ void setup() {
     Serial.begin(9600);
     gpsSerial.begin(9600);
     sim800.begin(9600);
+
+    if (ENABLE_HW_RST) {
+        pinMode(SIM_RST, OUTPUT);
+        digitalWrite(SIM_RST, HIGH); // Keep modem out of reset state
+    }
 
     Serial.println(F("GuardLink Tracker - Starting..."));
     delay(5000); // Allow SIM800L to register on the mobile network
@@ -212,6 +222,13 @@ bool initGPRS() {
     }
 
     Serial.println(F("GPRS init failed after 3 attempts."));
+    if (ENABLE_HW_RST) {
+        Serial.println(F("[HARDWARE] GPRS failed. Toggling SIM800L Hardware Reset..."));
+        digitalWrite(SIM_RST, LOW);
+        delay(100);
+        digitalWrite(SIM_RST, HIGH);
+        delay(5000); // Allow 5 seconds for modem reboot
+    }
     return false;
 }
 
