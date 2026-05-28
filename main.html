@@ -74,33 +74,87 @@
 
     <div class="dashboard-container">
         <aside class="sidebar">
-            <h2 style="font-weight: 800; font-size: 1.5rem;"><i class="fas fa-shield-child"></i> GuardLink</h2>
+            <!-- LOGO -->
+            <div class="sidebar-brand">
+                <div class="sidebar-brand-icon">
+                    <i class="fas fa-shield-halved"></i>
+                </div>
+                <div>
+                    <h2>GuardLink</h2>
+                    <span class="sidebar-brand-sub">Child Tracker v2.1</span>
+                </div>
+            </div>
+
+            <!-- DEVICE STATUS CARD (shown when paired) -->
+            <div id="sidebarDeviceInfo" class="sidebar-device-card">
+                <div class="sidebar-device-card-header">
+                    <div class="sidebar-device-indicator"></div>
+                    <span>LINKED TRACKER</span>
+                </div>
+                <div class="sidebar-device-card-body">
+                    <i class="fas fa-microchip sidebar-device-chip-icon"></i>
+                    <div>
+                        <p class="sidebar-device-name" id="sidebarDevId">--</p>
+                        <span class="sidebar-device-status"><i class="fas fa-signal"></i> Online &bull; Transmitting</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- PAIR BUTTON (shown when not paired) -->
+            <div id="sidebarPairContainer" class="sidebar-pair-cta">
+                <button id="sidebarPairBtn" class="sidebar-pair-btn">
+                    <div class="sidebar-pair-btn-icon">
+                        <i class="fas fa-tower-broadcast"></i>
+                        <span class="sidebar-pair-pulse"></span>
+                    </div>
+                    <div>
+                        <span class="sidebar-pair-btn-label">Pair Tracker</span>
+                        <span class="sidebar-pair-btn-sub">Scan or enter device ID</span>
+                    </div>
+                    <i class="fas fa-chevron-right sidebar-pair-arrow"></i>
+                </button>
+            </div>
+
+            <!-- NAV -->
             <ul>
                 <li class="nav-item active" data-view="dashboard-view">
-                    <i class="fas fa-th-large"></i> <span>Dashboard</span>
+                    <div class="nav-item-icon"><i class="fas fa-th-large"></i></div>
+                    <div class="nav-item-text">
+                        <span>Dashboard</span>
+                        <small>Overview & status</small>
+                    </div>
                 </li>
                 <li class="nav-item" data-view="live-tracking-view">
-                    <i class="fas fa-map-marked-alt"></i> <span>Live Tracking</span>
+                    <div class="nav-item-icon"><i class="fas fa-map-marked-alt"></i></div>
+                    <div class="nav-item-text">
+                        <span>Live Tracking</span>
+                        <small>Real-time GPS map</small>
+                    </div>
                 </li>
                 <li class="nav-item" data-view="history-view">
-                    <i class="fas fa-history"></i> <span>Location History</span>
+                    <div class="nav-item-icon"><i class="fas fa-clock-rotate-left"></i></div>
+                    <div class="nav-item-text">
+                        <span>History</span>
+                        <small>Movement logs</small>
+                    </div>
                 </li>
                 <li class="nav-item" data-view="settings-view">
-                    <i class="fas fa-cog"></i> <span>Settings</span>
-                </li>
-                <li id="logoutBtn"
-                    style="margin-top: auto; padding: 1rem; border-radius: 12px; cursor: pointer; display: flex; align-items: center; gap: 15px; transition: 0.3s;"
-                    onmouseover="this.style.background='rgba(255,255,255,0.1)'"
-                    onmouseout="this.style.background='none'">
-                    <i class="fas fa-sign-out-alt"></i> <span>Logout</span>
+                    <div class="nav-item-icon"><i class="fas fa-sliders"></i></div>
+                    <div class="nav-item-text">
+                        <span>Settings</span>
+                        <small>Device & profile</small>
+                    </div>
                 </li>
             </ul>
 
-            <!-- SIDEBAR FOOTER (Mobile Only Actions) -->
+            <!-- SIDEBAR FOOTER -->
             <div class="sidebar-footer">
-                <div class="theme-item"
-                    style="padding: 0 1rem; display: flex; align-items: center; justify-content: space-between;">
-                    <span style="font-size: 0.9rem; font-weight: 600; color: var(--text-muted);">Dark Mode</span>
+                <!-- THEME TOGGLE ROW -->
+                <div class="sidebar-footer-row theme-item">
+                    <div style="display: flex; align-items: center; gap: 10px;">
+                        <i class="fas fa-moon" style="font-size: 0.9rem; opacity: 0.5;"></i>
+                        <span>Dark Mode</span>
+                    </div>
                     <label class="theme-switch">
                         <input type="checkbox" class="theme-switch__checkbox" id="sidebar-theme-toggle">
                         <div class="theme-switch__container">
@@ -124,10 +178,13 @@
                         </div>
                     </label>
                 </div>
-                <div class="pair-item" style="padding: 1rem 0;">
-                    <button class="uiverse-btn" id="sidebarPairBtn" style="width: 100%; height: 45px;">
-                        <span><i class="fas fa-plus"></i> Pair Device</span>
-                    </button>
+                <!-- LOGOUT ROW -->
+                <div class="sidebar-footer-row" id="logoutBtn" style="cursor: pointer;">
+                    <div style="display: flex; align-items: center; gap: 10px;">
+                        <i class="fas fa-arrow-right-from-bracket" style="font-size: 0.9rem; opacity: 0.5;"></i>
+                        <span>Log Out</span>
+                    </div>
+                    <i class="fas fa-chevron-right" style="font-size: 0.7rem; opacity: 0.3;"></i>
                 </div>
             </div>
 
@@ -176,10 +233,14 @@
                         <span class="live-dot"></span> LIVE
                     </div>
 
-                    <!-- COMPACT PAIR BUTTON -->
+                    <!-- COMPACT PAIR BUTTON / BADGE -->
                     <button class="uiverse-btn" id="openPairModalBtn" style="width: 140px; height: 45px;">
                         <span><i class="fas fa-plus"></i> Pair Device</span>
                     </button>
+                    <div id="headerDeviceInfo" style="display: none; align-items: center; gap: 10px; background: rgba(59, 130, 246, 0.1); border: 1px solid var(--primary); padding: 0.5rem 1rem; border-radius: 20px;">
+                        <i class="fas fa-microchip" style="color: var(--primary);"></i>
+                        <span id="headerDevId" style="font-weight: 700; font-size: 0.9rem; color: var(--text-main);">--</span>
+                    </div>
                 </div>
             </header>
 

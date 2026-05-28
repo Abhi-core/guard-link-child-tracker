@@ -61,7 +61,12 @@ if (process.env.FIREBASE_SERVICE_ACCOUNT) {
     console.warn("WARNING: serviceAccountKey.json or FIREBASE_SERVICE_ACCOUNT env not found. Firestore updates will fail.");
 }
 
-const db = admin.firestore?.() || null;
+let db = null;
+try {
+    db = admin.firestore();
+} catch (e) {
+    console.warn("Firestore not available — running in mock mode. Set FIREBASE_SERVICE_ACCOUNT env var to enable Firestore.");
+}
 
 // Middleware
 app.use(cors());

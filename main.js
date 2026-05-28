@@ -90,7 +90,12 @@ if (overlay) overlay.addEventListener('click', toggleSidebar);
 
 [openPairModalBtn, sidebarPairBtn].forEach(btn => {
     if (btn) btn.addEventListener('click', () => {
-        if (pairingModal) pairingModal.classList.add('show');
+        if (pairingModal) {
+            pairingModal.classList.add('show');
+            if (typeof loadDiscoverableDevices === 'function') {
+                loadDiscoverableDevices();
+            }
+        }
         if (sidebar && sidebar.classList.contains('open')) toggleSidebar();
     });
 });
@@ -102,6 +107,12 @@ function checkConnectionState() {
     const badge = document.querySelector('.status-badge');
     const mapLockOverlay = document.getElementById('mapLockOverlay');
     const geofenceCard = document.getElementById("geofenceControlCard");
+    const sidebarPairContainer = document.getElementById('sidebarPairContainer');
+    const sidebarDeviceInfo = document.getElementById('sidebarDeviceInfo');
+    const sidebarDevId = document.getElementById('sidebarDevId');
+    const openPairModalBtn = document.getElementById('openPairModalBtn');
+    const headerDeviceInfo = document.getElementById('headerDeviceInfo');
+    const headerDevId = document.getElementById('headerDevId');
 
     if (isDevicePaired) {
         if (badge) {
@@ -113,6 +124,12 @@ function checkConnectionState() {
             setTimeout(() => { mapLockOverlay.style.display = 'none'; }, 500);
         }
         if (geofenceCard) geofenceCard.style.display = "block";
+        if (sidebarPairContainer) sidebarPairContainer.style.display = "none";
+        if (sidebarDeviceInfo) sidebarDeviceInfo.style.display = "block";
+        if (sidebarDevId) sidebarDevId.innerText = currentDeviceId;
+        if (openPairModalBtn) openPairModalBtn.style.display = "none";
+        if (headerDeviceInfo) headerDeviceInfo.style.display = "flex";
+        if (headerDevId) headerDevId.innerText = currentDeviceId;
         startTrackingFirestore();
         loadHistory();
     } else {
@@ -125,6 +142,10 @@ function checkConnectionState() {
             mapLockOverlay.style.opacity = '1';
         }
         if (geofenceCard) geofenceCard.style.display = "none";
+        if (sidebarPairContainer) sidebarPairContainer.style.display = "block";
+        if (sidebarDeviceInfo) sidebarDeviceInfo.style.display = "none";
+        if (openPairModalBtn) openPairModalBtn.style.display = "block";
+        if (headerDeviceInfo) headerDeviceInfo.style.display = "none";
         stopTracking();
         stopSirenAlarm();
     }
@@ -139,6 +160,9 @@ function updateUINames() {
 
     if (marker && isDevicePaired) {
         marker.bindPopup(`<b>${childName}</b> is here.`).openPopup();
+    }
+    if (liveMarker && isDevicePaired) {
+        liveMarker.bindPopup(`<b>${childName}</b> is here.`);
     }
 }
 
@@ -163,6 +187,56 @@ if (startPairingBtn) {
     });
 }
 
+async function loadDiscoverableDevices() {
+    const list = document.getElementById('discoverableList');
+    if (!list) return;
+    
+    try {
+        const q = query(collection(db, "devices"), where("unclaimed", "==", true));
+        const snapshot = await getDocs(q);
+        
+        if (snapshot.empty) {
+            list.innerHTML = `<div style="padding: 1rem; text-align: center; font-size: 0.85rem; color: var(--text-muted);">No trackers found nearby.</div>`;
+            return;
+        }
+        
+        list.innerHTML = '';
+        snapshot.forEach(docSnap => {
+            const data = docSnap.data();
+            const devId = docSnap.id;
+            const displayName = data.childName || data.label || "Discoverable Tracker";
+            const btn = document.createElement('button');
+            btn.className = 'uiverse-btn';
+            btn.style.width = '100%';
+            btn.style.height = 'auto';
+            btn.style.padding = '10px';
+            btn.style.marginBottom = '0.5rem';
+            btn.style.background = 'rgba(59, 130, 246, 0.1)';
+            btn.style.border = '1px solid var(--primary)';
+            btn.style.display = 'flex';
+            btn.style.flexDirection = 'column';
+            btn.style.alignItems = 'flex-start';
+            btn.style.gap = '4px';
+            btn.innerHTML = `
+                <div style="display: flex; align-items: center; justify-content: space-between; width: 100%;">
+                    <span style="color: var(--text-main); font-weight: 800; font-size: 0.95rem;"><i class="fas fa-satellite-dish" style="color: var(--primary);"></i> ${displayName}</span>
+                    <span style="color: var(--success); font-size: 0.8rem; font-weight: 700;">Pair <i class="fas fa-arrow-right"></i></span>
+                </div>
+                <span style="color: var(--text-muted); font-size: 0.75rem; font-family: monospace;">ID: ${devId}</span>
+            `;
+            btn.onclick = () => {
+                const deviceIdInput = document.getElementById('deviceIdInput');
+                if (deviceIdInput) deviceIdInput.value = devId;
+                const startPairingBtn = document.getElementById('startPairingBtn');
+                if (startPairingBtn) startPairingBtn.click();
+            };
+            list.appendChild(btn);
+        });
+    } catch (e) {
+        list.innerHTML = `<div style="padding: 1rem; text-align: center; font-size: 0.85rem; color: #f43f5e;">Failed to search.</div>`;
+    }
+}
+
 async function pairDevice(devId) {
     showPairingStatus(`Registering device ${devId} wirelessly...`, "var(--primary)");
     try {
@@ -171,22 +245,28 @@ async function pairDevice(devId) {
         const parentUid = auth.currentUser ? auth.currentUser.uid : "unauthenticated";
 
         if (!docSnap.exists()) {
-            await setDoc(deviceRef, {
-                id: devId,
-                lastUpdate: serverTimestamp(),
-                owner: parentUid,
-                unclaimed: false,
-                status: 'online',
-                lat: null,
-                lng: null
-            });
-        } else {
-            await updateDoc(deviceRef, {
-                owner: parentUid,
-                unclaimed: false,
-                lastUpdate: serverTimestamp()
-            });
+            showPairingStatus(`<i class="fas fa-times-circle"></i> Device not found. Power on the tracker first.`, "#f43f5e");
+            return;
         }
+        
+        const data = docSnap.data();
+        if (data.owner && data.owner !== parentUid) {
+            showPairingStatus(`<i class="fas fa-times-circle"></i> Device is already paired to another account.`, "#f43f5e");
+            return;
+        }
+
+        if (data.childName) {
+            childName = data.childName;
+            localStorage.setItem('childName', childName);
+            const cInput = document.getElementById('childNameInput');
+            if (cInput) cInput.value = childName;
+        }
+
+        await updateDoc(deviceRef, {
+            owner: parentUid,
+            unclaimed: false,
+            lastUpdate: serverTimestamp()
+        });
 
         showPairingStatus(`<i class="fas fa-check-circle"></i> Device ${devId} Linked Successfully!`, "#10b981");
         localStorage.setItem('pairedDevice', devId);
@@ -194,7 +274,7 @@ async function pairDevice(devId) {
         currentDeviceId = devId;
 
         // Turn off camera QR scanner if actively running
-        stopQrCamera();
+        if (typeof stopQrCamera === 'function') stopQrCamera();
 
         setTimeout(() => {
             pairingModal.classList.remove('show');
@@ -1025,7 +1105,18 @@ window.addEventListener('load', () => {
 // UNPAIR DEVICE LOGIC
 document.querySelectorAll('p').forEach(p => {
     if (p.textContent.includes("Unpair this device")) {
-        p.addEventListener('click', () => {
+        p.addEventListener('click', async () => {
+            if (currentDeviceId) {
+                try {
+                    const deviceRef = doc(db, "devices", currentDeviceId);
+                    await updateDoc(deviceRef, {
+                        owner: null,
+                        unclaimed: true
+                    });
+                } catch (e) {
+                    console.error("Failed to unpair in cloud:", e);
+                }
+            }
             localStorage.removeItem('pairedDevice');
             isDevicePaired = false;
             currentDeviceId = "";

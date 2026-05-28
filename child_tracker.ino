@@ -21,14 +21,13 @@
 #include <SoftwareSerial.h>
 #include <TinyGPS++.h>
 
-// PIN CONFIGURATION
-// GPS NEO-6M: module TX -> Arduino D3, module RX -> Arduino D4
-const int GPS_RX = 3;
-const int GPS_TX = 4;
+// GPS NEO-6M: module TX -> Arduino D6, module RX -> Arduino D5
+const int GPS_RX = 6;
+const int GPS_TX = 5;
 
-// SIM800L: module TX -> Arduino D7, module RX -> Arduino D8
-const int SIM_RX = 7;
-const int SIM_TX = 8;
+// SIM800L: module TX -> Arduino D3, module RX -> Arduino D2
+const int SIM_RX = 3;
+const int SIM_TX = 2;
 
 // OPTIONAL HARDWARE RESET PIN
 // Set ENABLE_HW_RST to true if you connect SIM800L RST pin to Arduino D9.
@@ -170,7 +169,7 @@ String sendCmdStr(const __FlashStringHelper* cmd, int waitMs) {
 }
 
 // Overload for dynamic String commands
-String sendCmdStr(String cmd, int waitMs) {
+String sendCmdStr(const String& cmd, int waitMs) {
     sim800.println(cmd);
     delay(waitMs);
     String res = "";
