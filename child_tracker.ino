@@ -54,7 +54,7 @@ const int SERVER_PORT = 80;
 // Most SIM800L will NOT follow that redirect, so trial-and-error is needed.
 const bool USE_HTTPS = false; 
 
-const String APN = "www";
+const String APN = "airtelgprs.com";
 // -----------------------------------------------------------------------
 
 SoftwareSerial gpsSerial(GPS_RX, GPS_TX);
@@ -78,19 +78,32 @@ void setup() {
     }
 
     Serial.println(F("GuardLink Tracker - Starting..."));
-    delay(5000); // Allow SIM800L to register on the mobile network
+    Serial.println(F("Waiting 10 seconds for modem to boot and catch signal..."));
+    delay(10000); // Match working SMS code: 10s for SIM800L to register on network
 
+    // Focus serial processing on SIM800L (critical for SoftwareSerial on Nano)
     sim800.listen();
-    delay(300);
+    delay(200);
 
-    // Basic modem check
+    // Basic modem sync check
     sendCmdStr(F("AT"), 1000);
 
-    // Verify SIM card is inserted and unlocked
-    String simStatus = sendCmdStr(F("AT+CPIN?"), 2000);
-    if (simStatus.indexOf("READY") == -1) {
-        Serial.println(F("ERROR: SIM not ready. Check SIM card insertion."));
-        // Continue anyway - maybe it will be ready later
+    // Retry SIM check up to 5 times (modem may still be initializing)
+    bool simReady = false;
+    for (int i = 0; i < 5; i++) {
+        Serial.print(F("SIM check attempt "));
+        Serial.println(i + 1);
+        
+        String simStatus = sendCmdStr(F("AT+CPIN?"), 2000);
+        if (simStatus.indexOf("READY") != -1) {
+            simReady = true;
+            break;
+        }
+        delay(2000); // Wait before retry
+    }
+
+    if (!simReady) {
+        Serial.println(F("WARNING: SIM not ready after retries. Will keep trying in loop."));
     } else {
         Serial.println(F("SIM OK. Initializing GPRS..."));
         gprsInitialized = initGPRS();

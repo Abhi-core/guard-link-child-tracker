@@ -3,11 +3,11 @@ import { onAuthStateChanged, signOut, updateProfile } from "https://www.gstatic.
 import { collection, query, where, onSnapshot, orderBy, limit, doc, getDoc, setDoc, updateDoc, addDoc, getDocs, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
 
 // GLOBAL STATE
-let childName = localStorage.getItem('childName') || "Child";
+let childName = "Child";
 let parentName = "";
 let deviceBattery = 78;
-let isDevicePaired = localStorage.getItem('pairedDevice') ? true : false;
-let currentDeviceId = localStorage.getItem('pairedDevice') || "";
+let isDevicePaired = false;
+let currentDeviceId = "";
 let locationUnsubscribe = null;
 let lastPos = null;
 let lastTime = null;
@@ -50,11 +50,38 @@ if (currentTheme === 'dark') applyTheme('dark');
 });
 
 // AUTH STATE & INITIAL LOAD
-onAuthStateChanged(auth, (user) => {
+onAuthStateChanged(auth, async (user) => {
     if (!user) {
         window.location.href = 'parent.html';
     } else {
         parentName = user.displayName || 'Parent';
+        
+        // Query Firestore to find the device owned by this user
+        const devicesRef = collection(db, "devices");
+        const q = query(devicesRef, where("owner", "==", user.uid), limit(1));
+        
+        try {
+            const querySnapshot = await getDocs(q);
+            if (!querySnapshot.empty) {
+                const docSnap = querySnapshot.docs[0];
+                currentDeviceId = docSnap.id;
+                isDevicePaired = true;
+                
+                const data = docSnap.data();
+                if (data.childName) childName = data.childName;
+                if (data.parentName) parentName = data.parentName;
+                if (data.label) {
+                    const lInput = document.getElementById('devLabelInput');
+                    if (lInput) lInput.value = data.label;
+                }
+            } else {
+                isDevicePaired = false;
+                currentDeviceId = "";
+            }
+        } catch (error) {
+            console.error("Error fetching paired device:", error);
+        }
+
         const pNameInput = document.getElementById('parentNameInput');
         if (pNameInput) pNameInput.value = parentName;
 
@@ -146,6 +173,37 @@ function checkConnectionState() {
         if (sidebarDeviceInfo) sidebarDeviceInfo.style.display = "none";
         if (openPairModalBtn) openPairModalBtn.style.display = "block";
         if (headerDeviceInfo) headerDeviceInfo.style.display = "none";
+        
+        // Reset dynamic telemetry UI elements
+        const statusEl = document.getElementById('hud-status');
+        const devStatusEl = document.getElementById('devStatus');
+        if (statusEl) {
+            statusEl.innerText = "Offline";
+            statusEl.style.color = "var(--text-muted)";
+            statusEl.classList.remove("pulse-text");
+        }
+        if (devStatusEl) {
+            devStatusEl.innerText = "Offline";
+            devStatusEl.style.color = "var(--text-muted)";
+        }
+        
+        if (document.getElementById('lat-val')) document.getElementById('lat-val').innerText = "--.----";
+        if (document.getElementById('lng-val')) document.getElementById('lng-val').innerText = "--.----";
+        if (document.getElementById('last-update')) document.getElementById('last-update').innerText = "--:--:--";
+        if (document.getElementById('hud-speed')) document.getElementById('hud-speed').innerText = "-- km/h";
+        if (document.getElementById('batteryVal')) document.getElementById('batteryVal').innerText = "--%";
+        if (document.getElementById('batteryIcon')) document.getElementById('batteryIcon').style.color = "var(--text-muted)";
+        
+        if (document.getElementById('weather-temp-display')) document.getElementById('weather-temp-display').innerText = "-- °C";
+        if (document.getElementById('weather-humidity')) document.getElementById('weather-humidity').innerText = "--%";
+        if (document.getElementById('weather-wind')) document.getElementById('weather-wind').innerText = "-- Km/h";
+        if (document.getElementById('weather-loc-display')) document.getElementById('weather-loc-display').innerText = "Unknown";
+
+        // Update alerts to default unconnected state
+        if (typeof updateSafetyAlertsUI === 'function') {
+            updateSafetyAlertsUI(0, 0, false, 0);
+        }
+
         stopTracking();
         stopSirenAlarm();
     }
@@ -257,19 +315,24 @@ async function pairDevice(devId) {
 
         if (data.childName) {
             childName = data.childName;
-            localStorage.setItem('childName', childName);
             const cInput = document.getElementById('childNameInput');
             if (cInput) cInput.value = childName;
+        }
+        
+        if (data.parentName) {
+            parentName = data.parentName;
+            const pInput = document.getElementById('parentNameInput');
+            if (pInput) pInput.value = parentName;
         }
 
         await updateDoc(deviceRef, {
             owner: parentUid,
+            parentName: parentName, // Save parentName to device on pair
             unclaimed: false,
             lastUpdate: serverTimestamp()
         });
 
         showPairingStatus(`<i class="fas fa-check-circle"></i> Device ${devId} Linked Successfully!`, "#10b981");
-        localStorage.setItem('pairedDevice', devId);
         isDevicePaired = true;
         currentDeviceId = devId;
 
@@ -438,7 +501,6 @@ function updateUIMarker(data) {
     // Sync cloud profile settings back to local UI if they changed
     if (data.childName && data.childName !== childName) {
         childName = data.childName;
-        localStorage.setItem('childName', childName);
         updateUINames();
         const cInput = document.getElementById('childNameInput');
         if (cInput) cInput.value = childName;
@@ -640,7 +702,6 @@ if (updateDevBtn) {
             // Update local state
             childName = name;
             parentName = parentNameValue;
-            localStorage.setItem('childName', name);
             updateUINames();
 
             showNotification("Success", "Settings saved to cloud.");
@@ -1103,32 +1164,44 @@ window.addEventListener('load', () => {
 });
 
 // UNPAIR DEVICE LOGIC
-document.querySelectorAll('p').forEach(p => {
-    if (p.textContent.includes("Unpair this device")) {
-        p.addEventListener('click', async () => {
-            if (currentDeviceId) {
-                try {
-                    const deviceRef = doc(db, "devices", currentDeviceId);
-                    await updateDoc(deviceRef, {
-                        owner: null,
-                        unclaimed: true
-                    });
-                } catch (e) {
-                    console.error("Failed to unpair in cloud:", e);
-                }
+const unpairBtn = document.getElementById('unpairDeviceBtn');
+if (unpairBtn) {
+    unpairBtn.addEventListener('click', async () => {
+        if (!confirm("Are you sure you want to unpair this device?")) return;
+
+        // Stop real-time Firestore listener first
+        stopTracking();
+
+        // Clean up geofence and alarms
+        removeGeofenceMapOverlays();
+        stopSirenAlarm();
+        const breachOverlay = document.getElementById("breachAlarmOverlay");
+        if (breachOverlay) breachOverlay.style.display = "none";
+
+        // Release device ownership in Firestore
+        if (currentDeviceId) {
+            try {
+                const deviceRef = doc(db, "devices", currentDeviceId);
+                await updateDoc(deviceRef, {
+                    owner: null,
+                    unclaimed: true
+                });
+            } catch (e) {
+                console.error("Failed to unpair in cloud:", e);
             }
-            localStorage.removeItem('pairedDevice');
-            isDevicePaired = false;
-            currentDeviceId = "";
-            lastPos = null;
-            lastTime = null;
-            pathCoordinates = [defaultPos];
-            polyline.setLatLngs([]);
-            marker.setLatLng(defaultPos);
-            liveMarker.setLatLng(defaultPos);
-            checkConnectionState();
-            updateUINames();
-            showNotification("Success", "Device unpaired successfully.");
-        });
-    }
-});
+        }
+
+        // Reset local state
+        isDevicePaired = false;
+        currentDeviceId = "";
+        lastPos = null;
+        lastTime = null;
+        pathCoordinates = [defaultPos];
+        polyline.setLatLngs([]);
+        marker.setLatLng(defaultPos);
+        liveMarker.setLatLng(defaultPos);
+        checkConnectionState();
+        updateUINames();
+        showNotification("Success", "Device unpaired successfully.");
+    });
+}
