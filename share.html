@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GuardLink Live Tracking</title>
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        body, html { margin: 0; padding: 0; height: 100%; font-family: 'Inter', sans-serif; background-color: #0f172a; color: white; }
+        #map { width: 100%; height: 100vh; z-index: 1; }
+        
+        .status-overlay {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(15, 23, 42, 0.85);
+            backdrop-filter: blur(10px);
+            padding: 15px 30px;
+            border-radius: 30px;
+            z-index: 1000;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+            border: 1px solid rgba(255,255,255,0.1);
+            font-weight: 600;
+            white-space: nowrap;
+        }
+
+        .expired-screen {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: #0f172a;
+            z-index: 2000;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+        }
+
+        /* Smooth Leaflet Markers */
+        .leaflet-marker-icon, .leaflet-marker-shadow {
+            transition: transform 1.5s linear;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="status-overlay" id="statusOverlay">
+        <i class="fas fa-spinner fa-spin text-primary"></i> Validating Secure Link...
+    </div>
+
+    <div class="expired-screen" id="expiredScreen" style="display: none;">
+        <i class="fas fa-lock" style="font-size: 3rem; color: #ef4444; margin-bottom: 1rem;"></i>
+        <h2>Tracking Link Expired</h2>
+        <p style="color: #94a3b8; max-width: 300px;">This secure live tracking session has expired for safety reasons. Please request a new link from the parent.</p>
+    </div>
+
+    <div id="map"></div>
+
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <!-- Firebase SDKs -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
+        import { getFirestore, doc, getDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
+        import { db } from './firebase-config.js';
+
+        // Initialize Map
+        const map = L.map('map').setView([9.2648, 76.7870], 14);
+        
+        const streetLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© GuardLink Street' });
+        const satelliteLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { attribution: '© GuardLink Satellite' });
+        
+        streetLayer.addTo(map);
+        L.control.layers({ "Street View": streetLayer, "Satellite View": satelliteLayer }).addTo(map);
+
+        const childIcon = L.divIcon({
+            html: '<i class="fas fa-child-reaching child-marker-icon" style="width:40px; height:40px; color: #3b82f6; font-size: 24px; text-shadow: 0 0 10px rgba(59,130,246,0.5);"></i>',
+            className: 'custom-div-icon',
+            iconSize: [40, 40],
+            iconAnchor: [20, 20]
+        });
+
+        let marker = null;
+        let unsubscribe = null;
+        let polyline = L.polyline([], { color: '#3b82f6', weight: 6, opacity: 0.8 }).addTo(map);
+        let pathCoordinates = [];
+
+        async function initShare() {
+            const params = new URLSearchParams(window.location.search);
+            const linkId = params.get('id');
+            const statusOverlay = document.getElementById('statusOverlay');
+            const expiredScreen = document.getElementById('expiredScreen');
+
+            if (!linkId) {
+                expiredScreen.style.display = "flex";
+                expiredScreen.innerHTML = `<h2>Invalid Link</h2><p>No tracking ID provided.</p>`;
+                return;
+            }
+
+            try {
+                const linkRef = doc(db, "shared_links", linkId);
+                const linkSnap = await getDoc(linkRef);
+
+                if (!linkSnap.exists()) {
+                    expiredScreen.style.display = "flex";
+                    return;
+                }
+
+                const data = linkSnap.data();
+                const expiresAt = data.expiresAt.toDate();
+
+                if (new Date() > expiresAt) {
+                    expiredScreen.style.display = "flex";
+                    return;
+                }
+
+                // Link is valid, start tracking!
+                statusOverlay.innerHTML = `<i class="fas fa-satellite-dish fa-fade" style="color: #22c55e;"></i> Tracking Live Route`;
+                
+                // Track time remaining
+                setInterval(() => {
+                    if (new Date() > expiresAt) {
+                        if (unsubscribe) unsubscribe();
+                        expiredScreen.style.display = "flex";
+                        statusOverlay.style.display = "none";
+                    }
+                }, 10000); // check every 10 seconds
+
+                const deviceId = data.deviceId;
+                const deviceRef = doc(db, "devices", deviceId);
+
+                unsubscribe = onSnapshot(deviceRef, (docSnap) => {
+                    if (docSnap.exists()) {
+                        const devData = docSnap.data();
+                        if (devData.lat && devData.lng) {
+                            const newPos = [devData.lat, devData.lng];
+                            
+                            if (!marker) {
+                                marker = L.marker(newPos, { icon: childIcon }).addTo(map);
+                                map.panTo(newPos);
+                            } else {
+                                marker.setLatLng(newPos);
+                                map.panTo(newPos); // Auto-follow
+                            }
+                            
+                            pathCoordinates.push(newPos);
+                            polyline.setLatLngs(pathCoordinates);
+                        }
+                    }
+                });
+
+            } catch (e) {
+                console.error(e);
+                expiredScreen.style.display = "flex";
+                expiredScreen.innerHTML = `<h2>Error</h2><p>Failed to load tracking data.</p>`;
+            }
+        }
+
+        initShare();
+    </script>
+</body>
+</html>

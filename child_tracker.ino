@@ -47,14 +47,14 @@ const String SERVER_PATH = "/api/update";
 // Use HTTP port 80. Switch to 443 + enable AT+HTTPSSL=1 only if your
 // SIM800L firmware supports HTTPS (check with AT+GMR, needs R14+).
 // Use HTTP port 80 (or 443 if USE_HTTPS is true below).
-const int SERVER_PORT = 80;
+const int SERVER_PORT = 443;
 
 // Set to true if your SIM800L module supports HTTPS (AT+HTTPSSL=1).
 // Render forces HTTPS, so http:// may redirect to https://. 
 // Most SIM800L will NOT follow that redirect, so trial-and-error is needed.
-const bool USE_HTTPS = false; 
+const bool USE_HTTPS = true; 
 
-const String APN = "airtelgprs.com";
+const String APN = "portalnmms";
 // -----------------------------------------------------------------------
 
 SoftwareSerial gpsSerial(GPS_RX, GPS_TX);
@@ -317,5 +317,12 @@ bool sendToServer(float lat, float lng, int bat) {
     if (actionRes.indexOf(",301,") != -1 || actionRes.indexOf(",302,") != -1) {
         Serial.println(F("HINT: Server redirected (301/302). Try setting USE_HTTPS = true."));
     }
+    
+    // If the module gives us an +HTTPACTION response, it means the GPRS network 
+    // is working fine, even if the server returned an error code.
+    if (actionRes.indexOf("+HTTPACTION:") != -1) {
+        return true; // Return true to prevent GPRS from resetting
+    }
+
     return false;
 }

@@ -361,10 +361,31 @@ function showPairingStatus(msg, color) {
 // MAPS & TRACKING
 const defaultPos = [9.2648, 76.7870];
 let map = L.map('map').setView(defaultPos, 14);
-L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© GuardLink' }).addTo(map);
-
 let liveMap = L.map('live-map').setView(defaultPos, 16);
-L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© GuardLink' }).addTo(liveMap);
+
+// Define Base Layers
+const streetLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© GuardLink Street' });
+const satelliteLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { attribution: '© GuardLink Satellite' });
+
+const streetLayerLive = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© GuardLink Street' });
+const satelliteLayerLive = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { attribution: '© GuardLink Satellite' });
+
+const baseMaps = {
+    "Street View": streetLayer,
+    "Satellite View": satelliteLayer
+};
+
+const baseMapsLive = {
+    "Street View": streetLayerLive,
+    "Satellite View": satelliteLayerLive
+};
+
+// Add default layers and controls to maps
+streetLayer.addTo(map);
+L.control.layers(baseMaps).addTo(map);
+
+streetLayerLive.addTo(liveMap);
+L.control.layers(baseMapsLive).addTo(liveMap);
 
 const childIcon = L.divIcon({
     html: '<i class="fas fa-child-reaching child-marker-icon" style="width:40px; height:40px; color: #3b82f6; font-size: 24px; text-shadow: 0 0 10px rgba(59,130,246,0.5);"></i>',
@@ -376,7 +397,7 @@ const childIcon = L.divIcon({
 let marker = L.marker(defaultPos, { icon: childIcon }).addTo(map);
 let liveMarker = L.marker(defaultPos, { icon: childIcon }).addTo(liveMap);
 
-let pathCoordinates = [defaultPos];
+let pathCoordinates = [];
 let polyline = L.polyline(pathCoordinates, { color: '#3b82f6', weight: 6, opacity: 0.8, dashArray: '10, 10' }).addTo(liveMap);
 
 // TRACKING CONTROL (Firestore Real-time)
@@ -560,26 +581,46 @@ function updateUIMarker(data) {
 async function loadHistory() {
     if (!currentDeviceId) return;
     const historyRef = collection(db, "devices", currentDeviceId, "history");
-    const q = query(historyRef, orderBy("timestamp", "desc"), limit(20));
+    const q = query(historyRef, orderBy("timestamp", "desc"), limit(50));
 
     const querySnapshot = await getDocs(q);
     const tbody = document.getElementById('historyTableBody');
-    if (!tbody) return;
-
-    tbody.innerHTML = '';
+    
+    const historicalPoints = [];
+    if (tbody) tbody.innerHTML = '';
+    
     querySnapshot.forEach((doc) => {
         const data = doc.data();
-        const row = document.createElement('tr');
-        const ts = data.timestamp?.toDate ? data.timestamp.toDate() : new Date(data.timestamp);
-        row.innerHTML = `
-            <td>${ts.toLocaleString()}</td>
-            <td>${data.lat.toFixed(4)}° N, ${data.lng.toFixed(4)}° E</td>
-            <td>± 2.5m</td>
-            <td><span style="color: var(--success); font-weight: 800;">Logged</span></td>
-            <td>Device Log</td>
-        `;
-        tbody.appendChild(row);
+        
+        if (data.lat && data.lng) {
+            // unshift to put oldest points first for sequential path drawing
+            historicalPoints.unshift([data.lat, data.lng]);
+        }
+
+        if (tbody) {
+            const row = document.createElement('tr');
+            const ts = data.timestamp?.toDate ? data.timestamp.toDate() : new Date(data.timestamp);
+            row.innerHTML = `
+                <td>${ts.toLocaleString()}</td>
+                <td>${data.lat.toFixed(4)}° N, ${data.lng.toFixed(4)}° E</td>
+                <td>± 2.5m</td>
+                <td><span style="color: var(--success); font-weight: 800;">Logged</span></td>
+                <td>Device Log</td>
+            `;
+            tbody.appendChild(row);
+        }
     });
+
+    // Populate the tracking path on the map with the loaded historical data
+    if (pathCoordinates.length === 0 && historicalPoints.length > 0) {
+        pathCoordinates = historicalPoints;
+        polyline.setLatLngs(pathCoordinates);
+        
+        // Pan the map to the most recent historical point
+        const latestPoint = historicalPoints[historicalPoints.length - 1];
+        liveMap.panTo(latestPoint);
+        map.panTo(latestPoint);
+    }
 }
 
 // NAV LOGIC
@@ -1012,64 +1053,76 @@ function stopQrCamera() {
 }
 
 // BIND UNCLAIMED ACTIVE DISCOVERY SNAPHOTS
-function bindDiscoverableList() {
-    const listContainer = document.getElementById("discoverableList");
-    if (!listContainer) return;
+let discoverySnapshot = null;
+let discoveryInterval = null;
 
+function renderDiscoveryList() {
+    const listContainer = document.getElementById("discoverableList");
+    if (!listContainer || !discoverySnapshot) return;
+
+    if (discoverySnapshot.empty) {
+        listContainer.innerHTML = `
+            <div style="padding: 1.2rem; text-align: center; font-size: 0.85rem; color: var(--text-muted);">
+                <i class="fas fa-tower-broadcast" style="color: var(--text-muted); margin-bottom: 8px; display: block; font-size: 1.5rem; animation: pulse 2s infinite;"></i>
+                No broadcasting transmitters found nearby. Verify cellular signal and APN config to pair.
+            </div>
+        `;
+        return;
+    }
+
+    listContainer.innerHTML = "";
+    discoverySnapshot.forEach(docSnapshot => {
+        const deviceData = docSnapshot.data();
+        const lastActive = deviceData.lastUpdate?.toDate ? deviceData.lastUpdate.toDate() : new Date();
+        const timeDiff = Math.round((Date.now() - lastActive.getTime()) / 1000);
+        
+        // Limit discovery list to transmitters broadcasting in the last 5 minutes (300s)
+        if (timeDiff > 300) return;
+
+        const devItem = document.createElement("div");
+        devItem.className = "discoverable-item";
+        devItem.innerHTML = `
+            <div class="discoverable-name">
+                <i class="fas fa-wifi" style="color: var(--success); animation: pulse 1.5s infinite;"></i>
+                <div>
+                    <span style="font-weight: 800;">${deviceData.id}</span>
+                    <span style="font-size: 0.75rem; color: var(--text-muted); display: block;">Seen ${timeDiff}s ago</span>
+                </div>
+            </div>
+            <button class="discoverable-btn" data-id="${deviceData.id}">Pair Tracker</button>
+        `;
+        listContainer.appendChild(devItem);
+    });
+
+    if (listContainer.children.length === 0) {
+        listContainer.innerHTML = `
+            <div style="padding: 1.2rem; text-align: center; font-size: 0.85rem; color: var(--text-muted);">
+                Scanning for discoverable active transmitters...
+            </div>
+        `;
+    }
+
+    listContainer.querySelectorAll(".discoverable-btn").forEach(btn => {
+        btn.addEventListener("click", async (e) => {
+            const idToPair = e.target.getAttribute("data-id");
+            e.target.disabled = true;
+            e.target.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
+            await pairDevice(idToPair);
+        });
+    });
+}
+
+function bindDiscoverableList() {
     const unclaimedQuery = query(collection(db, "devices"), where("unclaimed", "==", true));
     
     onSnapshot(unclaimedQuery, (snapshot) => {
-        if (snapshot.empty) {
-            listContainer.innerHTML = `
-                <div style="padding: 1.2rem; text-align: center; font-size: 0.85rem; color: var(--text-muted);">
-                    <i class="fas fa-tower-broadcast" style="color: var(--text-muted); margin-bottom: 8px; display: block; font-size: 1.5rem; animation: pulse 2s infinite;"></i>
-                    No broadcasting transmitters found nearby. Verify cellular signal and APN config to pair.
-                </div>
-            `;
-            return;
-        }
-
-        listContainer.innerHTML = "";
-        snapshot.forEach(docSnapshot => {
-            const deviceData = docSnapshot.data();
-            const lastActive = deviceData.lastUpdate?.toDate ? deviceData.lastUpdate.toDate() : new Date();
-            const timeDiff = Math.round((Date.now() - lastActive.getTime()) / 1000);
-            
-            // Limit discovery list to transmitters broadcasting in the last 5 minutes
-            if (timeDiff > 300) return;
-
-            const devItem = document.createElement("div");
-            devItem.className = "discoverable-item";
-            devItem.innerHTML = `
-                <div class="discoverable-name">
-                    <i class="fas fa-wifi" style="color: var(--success); animation: pulse 1.5s infinite;"></i>
-                    <div>
-                        <span style="font-weight: 800;">${deviceData.id}</span>
-                        <span style="font-size: 0.75rem; color: var(--text-muted); display: block;">Seen ${timeDiff}s ago</span>
-                    </div>
-                </div>
-                <button class="discoverable-btn" data-id="${deviceData.id}">Pair Tracker</button>
-            `;
-            listContainer.appendChild(devItem);
-        });
-
-        if (listContainer.children.length === 0) {
-            listContainer.innerHTML = `
-                <div style="padding: 1.2rem; text-align: center; font-size: 0.85rem; color: var(--text-muted);">
-                    Scanning for discoverable active transmitters...
-                </div>
-            `;
-        }
-
-        listContainer.querySelectorAll(".discoverable-btn").forEach(btn => {
-            btn.addEventListener("click", async (e) => {
-                const idToPair = e.target.getAttribute("data-id");
-                e.target.disabled = true;
-                e.target.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
-                await pairDevice(idToPair);
-            });
-        });
+        discoverySnapshot = snapshot;
+        renderDiscoveryList();
     });
+
+    // Re-render every 5 seconds to clear out devices that went stale
+    if (discoveryInterval) clearInterval(discoveryInterval);
+    discoveryInterval = setInterval(renderDiscoveryList, 5000);
 }
 
 // DYNAMIC SAFETY ALERTS LIST GENERATOR
@@ -1196,12 +1249,70 @@ if (unpairBtn) {
         currentDeviceId = "";
         lastPos = null;
         lastTime = null;
-        pathCoordinates = [defaultPos];
+        pathCoordinates = [];
         polyline.setLatLngs([]);
         marker.setLatLng(defaultPos);
         liveMarker.setLatLng(defaultPos);
         checkConnectionState();
         updateUINames();
         showNotification("Success", "Device unpaired successfully.");
+    });
+}
+
+// GET DIRECTIONS LOGIC
+const getDirBtn = document.getElementById('getDirectionsBtn');
+if (getDirBtn) {
+    getDirBtn.addEventListener('click', () => {
+        if (!lastPos) {
+            showNotification("Error", "No live location data available yet.", "danger");
+            return;
+        }
+        const url = `https://www.google.com/maps/dir/?api=1&destination=${lastPos[0]},${lastPos[1]}`;
+        window.open(url, '_blank');
+    });
+}
+
+// SHARE LOCATION LOGIC
+const shareBtn = document.getElementById('shareLocationBtn');
+if (shareBtn) {
+    shareBtn.addEventListener('click', async () => {
+        if (!currentDeviceId) {
+            showNotification("Error", "No device paired to share.", "danger");
+            return;
+        }
+        
+        shareBtn.disabled = true;
+        shareBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Generating...';
+        
+        try {
+            // Expires in 1 hour
+            const expiresAt = new Date(Date.now() + 60 * 60 * 1000); 
+            
+            const shareDocRef = await addDoc(collection(db, "shared_links"), {
+                deviceId: currentDeviceId,
+                expiresAt: expiresAt,
+                createdAt: serverTimestamp()
+            });
+            
+            const shareUrl = `${window.location.origin}/share.html?id=${shareDocRef.id}`;
+            
+            // Show custom alert
+            alert(`Shareable Link Generated!\n\nThis link is valid for 1 hour:\n\n${shareUrl}\n\n(Anyone with this link can view the live map)`);
+            
+            // Attempt to copy to clipboard
+            try {
+                await navigator.clipboard.writeText(shareUrl);
+                showNotification("Success", "Link copied to clipboard!", "success");
+            } catch (err) {
+                console.log("Clipboard API failed, user must copy manually.");
+            }
+            
+        } catch (e) {
+            console.error("Error generating share link:", e);
+            showNotification("Error", "Failed to generate link.", "danger");
+        } finally {
+            shareBtn.disabled = false;
+            shareBtn.innerHTML = '<i class="fas fa-share-nodes"></i> Share Location (1 Hr)';
+        }
     });
 }

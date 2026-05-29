@@ -2651,3 +2651,6 @@ nav a:hover::after {
     }
 }
 
+
+/* Smooth Leaflet Markers */
+.leaflet-marker-icon, .leaflet-marker-shadow { transition: transform 1.5s linear; }
